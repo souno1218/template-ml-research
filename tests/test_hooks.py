@@ -109,4 +109,5 @@ def test_session_start_prints_location(repo: Path) -> None:
     git(repo, "switch", "-q", "-c", "exp/E0001-lr")
     r = run_hook("session_start.py", {"cwd": str(repo)})
     assert r.returncode == 0
-    assert "ルール v1" in r.stdout and "E0001" in r.stdout
+    assert "ルール v1" in r.stdout
+    assert "E0001" in r.stdout

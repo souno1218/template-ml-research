@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -92,14 +93,18 @@ def test_run_and_collect(tmp_path: Path) -> None:
     assert r.returncode == 0, r.stderr
     (run_dir,) = [p for p in (root / "runs").iterdir() if p.name != "dev"]
     meta = json.loads((run_dir / "meta.json").read_text())
-    assert meta["status"] == "ok" and meta["commit"] == git(root, "rev-parse", "HEAD")
-    assert meta["dirty"] is False and meta["rules_version"] == 1
+    assert meta["status"] == "ok"
+    assert meta["commit"] == git(root, "rev-parse", "HEAD")
+    assert meta["dirty"] is False
+    assert meta["rules_version"] == 1
     assert (run_dir / "per_sample.jsonl").exists()
 
     r = script(root, "collect.py", "E0001")
     assert r.returncode == 0, r.stderr
     summary = (root / "experiments" / "E0001-lr" / "results" / "summary.md").read_text()
-    assert "baseline" in summary and "test_mse" in summary and "%" in summary
+    assert "baseline" in summary
+    assert "test_mse" in summary
+    assert "%" in summary
 
 
 def test_dev_run_is_not_collected(tmp_path: Path) -> None:
@@ -171,7 +176,9 @@ def test_launch_registers_pueue_task(tmp_path: Path) -> None:
     assert r.returncode == 0, r.stdout + r.stderr
     assert "pueue follow 7" in r.stdout
     added = [c for c in calls.read_text().splitlines() if c.startswith("add")]
-    assert added and "--label E0001" in added[0] and "launch.py E0001" in added[0]
+    assert added
+    assert "--label E0001" in added[0]
+    assert "launch.py E0001" in added[0]
 
 
 def test_launch_without_pueue_explains_install(tmp_path: Path) -> None:
@@ -183,10 +190,9 @@ def test_launch_without_pueue_explains_install(tmp_path: Path) -> None:
 
 
 def _load_launch():
-    import importlib.util
-
     spec = importlib.util.spec_from_file_location("launch", ROOT / "scripts" / "launch.py")
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

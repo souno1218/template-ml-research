@@ -32,3 +32,17 @@ def test_load_plugins_registers_and_skips_tests(tmp_path: Path) -> None:
     (code / "test_plug.py").write_text("raise RuntimeError('読み込まれてはいけない')\n")
     registry.load_plugins([code])
     assert "plugin_model" in registry.names("model")
+
+
+def test_load_plugins_rejects_missing_directory(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="プラグインのディレクトリがない"):
+        registry.load_plugins([tmp_path / "missing"])
+
+
+def test_load_plugins_rejects_unloadable_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "broken.py").write_text("x = 1\n")
+    monkeypatch.setattr(registry.importlib.util, "spec_from_file_location", lambda *_: None)
+    with pytest.raises(ImportError, match="読み込めない"):
+        registry.load_plugins([tmp_path])

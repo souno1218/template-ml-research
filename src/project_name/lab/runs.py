@@ -35,7 +35,7 @@ def environment() -> dict[str, Any]:
         "packages": pkgs,
     }
     try:
-        import torch
+        import torch  # noqa: PLC0415 -- torch は読み込みが遅いので、環境を記録するときだけ読む
 
         if torch.cuda.is_available():
             env["device"] = torch.cuda.get_device_name(0)

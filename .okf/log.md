@@ -1,5 +1,9 @@
 # 知識ベースの履歴
 
+## 2026-12-05
+
+* **Decision**: [template-base のコードの検査とレビュー観点を、本体にかける](decisions/adopt-quality-checks.md)。ルールを v4 にした。
+
 ## 2026-11-25
 
 * **Decision**: [AI への指示の本文を AGENTS.md に書き、CLAUDE.md はそれを読み込むだけにする](decisions/agents-md-as-entry.md)。ルールを v3 にした。

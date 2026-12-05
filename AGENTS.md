@@ -29,8 +29,7 @@
 ## よく使うコマンド
 
 ```bash
-uv run pytest                     # テスト (ルールの検査を含む)
-uv run ruff check . && uv run ruff format --check . && uv run ty check
+uv run --no-project python tools/quality/check.py   # lint・整形・型・テスト・変更した行のカバレッジ (ルールの検査を含む)
 uv run python tools/okf/validate.py .okf --strict
 uv run scripts/new_experiment.py --title "..." --slug ... --kind model --question Q1 --by <tool>/<model>
 uv run scripts/index.py           # .okf/*/index.md を作り直す

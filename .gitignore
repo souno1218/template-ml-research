@@ -8,6 +8,13 @@ build/
 *.egg-info/
 .DS_Store
 .env
+# 検査 (tools/quality) が作るもの
+coverage.xml
+.coverage
+.coverage.*
+htmlcov/
+mutants/
+.hypothesis/
 
 # 機械学習の出力（成果物は GitHub Releases に置く）
 outputs/

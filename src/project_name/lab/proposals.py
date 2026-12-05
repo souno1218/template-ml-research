@@ -156,15 +156,30 @@ def next_id(root: Path) -> str:
 
 def validate(p: Doc, root: Path) -> list[str]:
     """Proposal の誤りの一覧 (空なら問題なし)。"""
-    errs = list(p.errors)
-    if errs:
-        return errs
-    meta, stem = p.meta, p.stem
-    for k in REQUIRED_FIELDS:
-        if k not in meta or meta[k] in (None, ""):
-            errs.append(f"frontmatter に {k} がない")
-    if errs:
-        return errs
+    if p.errors:
+        return list(p.errors)
+    meta = p.meta
+    missing = [
+        f"frontmatter に {k} がない"
+        for k in REQUIRED_FIELDS
+        if k not in meta or meta[k] in (None, "")
+    ]
+    if missing:
+        return missing
+    return [
+        *_check_fields(meta, p.stem),
+        *_check_rules_version(meta, rules_version(root)),
+        *_check_question(meta, root),
+        *_check_suite(meta, root),
+        *_check_status(meta),
+        *_check_sections(p.body),
+        *_check_files(p, root),
+    ]
+
+
+def _check_fields(meta: dict[str, Any], stem: str) -> list[str]:
+    """frontmatter の値が、ファイル名と決まった選択肢に合うか。"""
+    errs = []
     if meta["type"] != "Proposal":
         errs.append(f"type は Proposal ({meta['type']})")
     m = STEM_RE.match(stem)
@@ -172,34 +187,58 @@ def validate(p: Doc, root: Path) -> list[str]:
         errs.append(f"id ({meta['id']}) がファイル名 ({stem}) と合わない")
     if meta["branch"] != f"exp/{stem}":
         errs.append(f"branch は exp/{stem} のはず ({meta['branch']})")
-    for key, allowed in (("kind", KINDS), ("state", STATES), ("tier", TIERS)):
-        if meta[key] not in allowed:
-            errs.append(f"{key} は {allowed} のどれか ({meta[key]})")
+    errs += [
+        f"{key} は {allowed} のどれか ({meta[key]})"
+        for key, allowed in (("kind", KINDS), ("state", STATES), ("tier", TIERS))
+        if meta[key] not in allowed
+    ]
     if not isinstance(meta["variants"], list):
         errs.append("variants は案の名前のリスト")
-    errs += _check_rules_version(meta, rules_version(root))
-    errs += _check_question(meta, root)
-    if meta["kind"] != "infra":
-        suite = root / "bench" / "suites" / str(meta["suite"]) / "suite.toml"
-        if not suite.exists():
-            errs.append(f"評価一式 {meta['suite']} が bench/suites/ にない")
-    expected_status = "draft" if meta["state"] == "proposed" else "stable"
-    if meta.get("status") != expected_status:
-        errs.append(f"state が {meta['state']} のとき、OKF の status は {expected_status}")
+    return errs
+
+
+def _check_suite(meta: dict[str, Any], root: Path) -> list[str]:
+    if meta["kind"] == "infra":
+        return []
+    if (root / "bench" / "suites" / str(meta["suite"]) / "suite.toml").exists():
+        return []
+    return [f"評価一式 {meta['suite']} が bench/suites/ にない"]
+
+
+def _check_status(meta: dict[str, Any]) -> list[str]:
+    expected = "draft" if meta["state"] == "proposed" else "stable"
+    if meta.get("status") == expected:
+        return []
+    return [f"state が {meta['state']} のとき、OKF の status は {expected}"]
+
+
+def _check_sections(body: str) -> list[str]:
+    errs = []
     for sec in REQUIRED_SECTIONS:
-        body = section(p.body, sec)
-        if body is None:
+        text = section(body, sec)
+        if text is None:
             errs.append(f"見出し「# {sec}」がない")
-        elif is_placeholder(body):
+        elif is_placeholder(text):
             errs.append(f"「{sec}」が空 (テンプレートの説明のまま)")
+    return errs
+
+
+def _check_files(p: Doc, root: Path) -> list[str]:
+    """状態に応じて要る、案の設定と、判定の記録があるか。"""
+    meta, stem = p.meta, p.stem
+    errs = []
     if meta["state"] != "proposed" and isinstance(meta["variants"], list):
-        for v in meta["variants"]:
-            if not (exp_dir(root, p) / "configs" / f"{v}.toml").exists():
-                errs.append(f"案 {v} の設定 experiments/{stem}/configs/{v}.toml がない")
+        errs += [
+            f"案 {v} の設定 experiments/{stem}/configs/{v}.toml がない"
+            for v in meta["variants"]
+            if not (exp_dir(root, p) / "configs" / f"{v}.toml").exists()
+        ]
     if meta["state"] in JUDGED:
-        for sub in ("experiments", "decisions"):
-            if not (okf(root) / sub / f"{stem}.md").exists():
-                errs.append(f"判定した施策には .okf/{sub}/{stem}.md が要る")
+        errs += [
+            f"判定した施策には .okf/{sub}/{stem}.md が要る"
+            for sub in ("experiments", "decisions")
+            if not (okf(root) / sub / f"{stem}.md").exists()
+        ]
     return errs
 
 

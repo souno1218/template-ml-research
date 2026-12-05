@@ -1,0 +1,25 @@
+# どの言語のプロジェクトでも回す検査。detect が空なので常に有効。
+# template-base (v0.6.0) の tools/quality から写し、会社向けの検査 (Copilot の指示ファイル・モジュールの地図) を外した。
+name = "common"
+detect = []
+review = "docs/rules/review/common.md"
+
+[[checks]]
+name = "duplication"
+stage = "commit"
+# 重複の検出。Node が無いときは飛ばして警告する
+run = ["npx --yes jscpd@5.4.3"]
+requires = "npx"
+when_exists = "src"
+
+[[checks]]
+name = "okf"
+stage = "commit"
+run = ["uv run --no-project --with pyyaml python tools/okf/validate.py .okf --strict"]
+when_exists = ".okf"
+
+[[checks]]
+name = "guard"
+stage = "push"
+# push する commit すべてについて、検査を弱める変更が無いか
+run = ["uv run --no-project python tools/quality/guard.py --pre-push"]
