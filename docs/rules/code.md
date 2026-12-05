@@ -37,11 +37,41 @@ class MLP(nn.Module): ...
 `job(cfg: dict, run_dir: Path, seed: int) -> None`。`metrics.json` を必ず書く。評価をするジョブは `per_sample.jsonl` も書く。
 長いジョブは `lab.progress.ProgressWriter` で進み具合を書く。
 
+## 検査
+
+検査はすべて `tools/quality/check.py` が回す (template-base の検査を写したもの)。pre-commit・pre-push・CI でも同じものが動く。
+最初に `uv run pre-commit install` で、commit・commit message・push のフックを入れる。
+
+```bash
+uv run --no-project python tools/quality/check.py                    # push までの検査 (lint・整形・型・重複・テスト・変更した行のカバレッジ)
+uv run --no-project python tools/quality/check.py --fix              # 整形などを直してから検査する
+uv run --no-project python tools/quality/check.py --only-stage deep  # 変更した行のミューテーションテスト (遅いので手で回す)
+```
+
+- どこにかけるか:
+  - 本体 (`src/project_name/`) とテスト: すべての検査。ruff の厳しいルール (命名・複雑さ・引数の多さなど) もかかる。
+  - 実行の入口 (`scripts/`): ruff の基本のルールだけ。
+  - 施策の試作 (`experiments/`): ruff の基本のルールだけ。
+  - カバレッジとミューテーションテスト: 本体だけを測る。
+- 変更した行のカバレッジは 90% 以上 (比べる branch は `origin/main`)。既存のコードの未テストの行は問わない。
+- `[mutation] <ファイル>:<行> 生き残った` は、コードを変えてもテストが落ちなかった箇所。その変異を見つけるテストを足す。
+- コードを書く前に、レビュー観点 (`docs/rules/review/common.md` と `python.md`) を読み、それに沿って書く。
+
+## 検査を弱めない
+
+検査に通らないときは、コードを直す。検査のほうを弱めない。`tools/quality/guard.py` が commit ごとに次を見つけて止める。
+
+- **抑制コメントには理由を書く。** `# noqa`・`# ty: ignore`・`# pragma: no cover` などは、ルールを指定し、同じ行に ` -- 理由` を書く (例: `import torch  # noqa: PLC0415 -- 読み込みが遅いので使うときだけ読む`)。テストを飛ばすときは `reason=` か ` -- 理由` を書く。理由のない抑制は、どうしても通らない。
+- **検査の設定を弱めない・テストを減らさない。** 次の変更には、commit message に `Quality-Ack: <理由>` の行が要る。
+  - `tools/quality/`・`tools/okf/`・`.pre-commit-config.yaml`・CI・`.jscpd.json` の修正や削除
+  - `pyproject.toml` の ruff・ty・pytest・coverage・mutmut の設定を弱める変更
+  - テストのファイルの削除や、テストを減らす変更
+- **AI は `Quality-Ack` を自分で書かない。** 必要なときは、どの変更がなぜ必要かを説明して、人間に commit してもらうか、その commit について明示的な許可をもらう。施策の承認は、個々の `Quality-Ack` の許可にはならない。
+
 ## 規約
 
-- 変更のたびに `uv run ruff check .`、`uv run ruff format --check .`、`uv run ty check`、`uv run pytest` を通す (pre-commit と CI でも実行する)。
 - 文書とコメントは日本語。
 - テンソルを扱う関数の docstring には、引数と戻り値の shape を batch 込みで書く (例: `x: (batch, seq, d_model)`)。
-- 新しい部品には、少なくとも「形が保たれる」「並べ替えに等変 (該当する場合)」「パディングが漏れない (該当する場合)」のテストを付ける。
+- 新しい部品には、少なくとも「形が保たれる」「並べ替えに等変 (該当する場合)」「パディングが漏れない (該当する場合)」のテストを付ける。形や値の範囲を変えて確かめるときは、Hypothesis (`@given`) で入力を生成する。
 - 乱数は seed を引数で受け取り、グローバルな状態に頼らない。
 - 値が発散しうる計算 (exp など) は、発散した値を計算グラフに入れない (loss の重みが 0 でも勾配が NaN になる)。

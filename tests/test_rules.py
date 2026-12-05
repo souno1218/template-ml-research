@@ -53,9 +53,9 @@ def test_proposal_ids_are_unique() -> None:
 
 def test_indexes_are_up_to_date() -> None:
     for path, text in render_indexes(ROOT).items():
-        assert path.exists() and path.read_text() == text, (
-            f"{path.relative_to(ROOT)} が古い。uv run scripts/index.py で作り直す"
-        )
+        message = f"{path.relative_to(ROOT)} が古い。uv run scripts/index.py で作り直す"
+        assert path.exists(), message
+        assert path.read_text() == text, message
 
 
 def test_template_has_required_sections() -> None:
@@ -77,4 +77,5 @@ def test_hooks_point_to_existing_scripts() -> None:
     assert commands
     for cmd in commands:
         m = re.search(r"\$CLAUDE_PROJECT_DIR/([^\"]+)", cmd)
-        assert m and (ROOT / m.group(1)).exists(), cmd
+        assert m, cmd
+        assert (ROOT / m.group(1)).exists(), cmd

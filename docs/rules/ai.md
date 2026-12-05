@@ -50,6 +50,7 @@
 - push していないコードで計算を回す、回してもらう (`scripts/run.py` が止める)。
 - main に直接 push する。force push、`git reset --hard`、`--no-verify` を使う (hooks が止める)。
 - `verified` を推測で付ける。人間が自分の id を明示したときだけ書く。
+- `Quality-Ack` を自分で書く、検査の設定を弱める (`code.md` の「検査を弱めない」)。
 
 ## 人間に頼むこと
 

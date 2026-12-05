@@ -36,18 +36,19 @@ uv run pre-commit install
 | 事前登録 (予測と合格の基準) | 結果を見てからの解釈の後付け | Proposal、テスト |
 | 試して採用しなかったことの一覧 | 同じ失敗を繰り返す | `.okf/proposals/index.md` (自動生成) |
 | ルールの版と検査 | 古いルールのまま進む、文書の形が崩れる | `docs/rules/VERSION`、`tests/test_rules.py` |
+| コードの検査 (template-base から写したもの) | 名前・複雑さ・重複の悪化、テストの抜け、検査を弱める変更 | `tools/quality/`、`docs/rules/review/`、`docs/rules/code.md` |
 | Claude Code の hooks | 評価・ルールの書き換え、main への push、取り返しのつかない git の操作、現在地の読み忘れ | `.claude/settings.json`、`scripts/hooks/` |
 | 現在地の 1 枚 | チャットをまたいで文脈が消える | `.okf/status.md` |
 
 ## 開発
 
 ```bash
-uv run ruff check .        # lint
-uv run ruff format .       # 整形
-uv run ty check            # 型チェック
-uv run pytest              # テスト (ルールの検査を含む)
-uv run python tools/okf/validate.py .okf --strict
+uv run --no-project python tools/quality/check.py                    # push までの検査 (pre-push と CI も同じ)
+uv run --no-project python tools/quality/check.py --fix              # 整形などを直してから検査する
+uv run --no-project python tools/quality/check.py --only-stage deep  # 変更した行のミューテーションテスト
 ```
+
+検査の中身と、どこにかけるかは [docs/rules/code.md](docs/rules/code.md) にあります。
 
 ## ドキュメント
 

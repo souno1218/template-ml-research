@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 def _git(*args: str, cwd: str | Path | None = None) -> str:
-    out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
     if out.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)} が失敗: {out.stderr.strip()}")
     return out.stdout.strip()

@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import functools
 import importlib
 import importlib.util
 import sys
@@ -25,7 +26,6 @@ KINDS = ("job", "model", "data", "objective", "metric")
 BUILTIN_MODULES = ("project_name.jobs",)
 
 _REGISTRY: dict[str, dict[str, Any]] = {k: {} for k in KINDS}
-_builtin_loaded = False
 
 
 def register(kind: str, name: str) -> Callable[[Any], Any]:
@@ -67,17 +67,18 @@ def load_plugins(dirs: Iterable[str | Path]) -> list[str]:
     モジュール名はパスから一意に作るので、別の施策に同じファイル名があっても衝突しない。
     """
     loaded = []
-    for d in dirs:
-        d = Path(d).resolve()
-        if not d.is_dir():
-            raise FileNotFoundError(f"プラグインのディレクトリがない: {d}")
+    for given in dirs:
+        directory = Path(given).resolve()
+        if not directory.is_dir():
+            raise FileNotFoundError(f"プラグインのディレクトリがない: {directory}")
         # テスト (test_*.py) は読み込まない
-        for path in sorted(p for p in d.glob("*.py") if not p.name.startswith("test_")):
+        for path in sorted(p for p in directory.glob("*.py") if not p.name.startswith("test_")):
             parts = path.with_suffix("").parts[-3:]
             mod_name = "project_plugin_" + "_".join(parts).replace("-", "_")
             if mod_name not in sys.modules:
                 spec = importlib.util.spec_from_file_location(mod_name, path)
-                assert spec is not None and spec.loader is not None
+                if spec is None or spec.loader is None:
+                    raise ImportError(f"プラグインを読み込めない: {path}")
                 module = importlib.util.module_from_spec(spec)
                 sys.modules[mod_name] = module
                 spec.loader.exec_module(module)
@@ -85,12 +86,11 @@ def load_plugins(dirs: Iterable[str | Path]) -> list[str]:
     return loaded
 
 
+@functools.cache
 def _load_builtin() -> None:
-    global _builtin_loaded
-    if not _builtin_loaded:
-        _builtin_loaded = True
-        for m in BUILTIN_MODULES:
-            importlib.import_module(m)
+    """本体の部品を登録する (最初の 1 回だけ読み込む)。"""
+    for m in BUILTIN_MODULES:
+        importlib.import_module(m)
 
 
 def _qualname(obj: Any) -> str:

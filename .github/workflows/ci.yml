@@ -2,15 +2,23 @@ name: ci
 on:
   push:
   pull_request:
+  # 週に 1 回と、手で動かしたときは、すべてのコードのミューテーションテストも回す (遅いため)
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 変更した行のカバレッジと guard が、main との差分を見るため
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
       - run: uv sync
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run ty check
-      - run: uv run pytest
-      - run: uv run python tools/okf/validate.py .okf --strict
+      # 検査はすべて tools/quality/check.py が回す (pre-commit・pre-push と同じもの)
+      - run: uv run --no-project python tools/quality/check.py
+      # 検査の道具そのもののテスト
+      - run: uv run --no-project --with pytest --with pyyaml pytest -q -o addopts="" tools/quality/tests
+      - if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: uv run python tools/quality/mutation.py --tool mutmut --all
