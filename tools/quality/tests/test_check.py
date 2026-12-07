@@ -9,6 +9,10 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from check import decode_text
+
 QUALITY = Path(__file__).resolve().parents[1]
 
 PASS = f'"{Path(sys.executable).as_posix()} -c pass"'
@@ -89,3 +93,8 @@ def test_missing_tool_is_skipped_with_warning(repo: Path) -> None:
     result = run(repo, "check.py")
     assert result.returncode == 0
     assert "飛ばした" in result.stderr
+
+
+def test_decode_text_reads_utf8_and_shift_jis_lines() -> None:
+    data = "UTF-8 の行\n".encode() + "Shift_JIS の行\r\n".encode("cp932") + b"bad \x81\n"
+    assert decode_text(data) == "UTF-8 の行\nShift_JIS の行\nbad \ufffd\n"

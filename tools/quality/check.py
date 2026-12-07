@@ -31,6 +31,26 @@ QUALITY_DIR = Path(__file__).resolve().parent
 ROOT = QUALITY_DIR.parents[1]
 STAGES = ("commit", "push", "deep")
 HOOKS = ("pre-commit", "commit-msg", "pre-push")
+# UTF-8 で読めない行を読むときの文字コード (Windows で書いた Shift_JIS のソースなど)
+FALLBACK_ENCODING = "cp932"
+
+
+def decode_text(data: bytes) -> str:
+    """git が出すファイルの中身などを、UTF-8 と決めつけずに読む。
+
+    行ごとに UTF-8 で読み、読めない行は FALLBACK_ENCODING で読む。それでも読めない文字は
+    置き換える。改行は、テキストモードの subprocess と同じく `\n` にそろえる。
+    """
+    lines = []
+    for line in data.splitlines(keepends=True):
+        try:
+            lines.append(line.decode("utf-8"))
+        except UnicodeDecodeError:
+            try:
+                lines.append(line.decode(FALLBACK_ENCODING))
+            except UnicodeDecodeError:
+                lines.append(line.decode("utf-8", errors="replace"))
+    return "".join(lines).replace("\r\n", "\n").replace("\r", "\n")
 
 
 @dataclass

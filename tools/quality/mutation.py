@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree
 
-from check import QUALITY_DIR, ROOT, command_args
+from check import QUALITY_DIR, ROOT, command_args, decode_text
 
 PYTHON_SOURCE = Path("src")
 JAVA_SOURCE = Path("src/main/java")
@@ -62,14 +62,9 @@ def load_config() -> dict[str, object]:
 
 def git(*args: str) -> str:
     result = subprocess.run(
-        ["git", "-c", "core.quotePath=false", *args],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
+        ["git", "-c", "core.quotePath=false", *args], cwd=ROOT, capture_output=True, check=False
     )
-    return result.stdout if result.returncode == 0 else ""
+    return decode_text(result.stdout) if result.returncode == 0 else ""
 
 
 def parse_diff(diff: str) -> ChangedLines:
