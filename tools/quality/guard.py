@@ -36,6 +36,8 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from check import decode_text
+
 ACK_RE = re.compile(r"^Quality-Ack:\s*\S", re.MULTILINE)
 REASON_RE = re.compile(r"\s--\s+\S|reason\s*=")
 
@@ -144,13 +146,10 @@ class Revision:
 
 
 def git(*args: str) -> str:
-    return subprocess.run(
-        ["git", "-c", "core.quotePath=false", *args],
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    ).stdout
+    result = subprocess.run(
+        ["git", "-c", "core.quotePath=false", *args], check=True, capture_output=True
+    )
+    return decode_text(result.stdout)
 
 
 def empty_tree() -> str:
@@ -174,10 +173,8 @@ def show(ref: str | None, path: str, *, index: bool = False) -> str | None:
     spec = f":./{path}" if index else f"{ref}:./{path}"
     if not index and ref is None:
         return None
-    result = subprocess.run(
-        ["git", "show", spec], capture_output=True, text=True, encoding="utf-8", check=False
-    )
-    return result.stdout if result.returncode == 0 else None
+    result = subprocess.run(["git", "show", spec], capture_output=True, check=False)
+    return decode_text(result.stdout) if result.returncode == 0 else None
 
 
 def project_path(path: str) -> str:
@@ -352,7 +349,7 @@ def report(title: str, findings: Findings, message: str) -> bool:
 
 
 def run_commit_msg(message_file: str) -> bool:
-    text = Path(message_file).read_text(encoding="utf-8")
+    text = decode_text(Path(message_file).read_bytes())
     message = "\n".join(line for line in text.splitlines() if not line.startswith("#"))
     head = "HEAD" if git_ok("rev-parse", "--verify", "--quiet", "HEAD") else None
     return report("この commit", inspect(Revision(head, None)), message)

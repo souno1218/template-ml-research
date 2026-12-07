@@ -399,3 +399,57 @@ def test_range_checks_each_commit_with_its_message(repo: Path) -> None:
         "基準を下げる\n\nQuality-Ack: 確認済み",
     )
     assert run_range(repo, "main..work").returncode == 0
+
+
+def write_bytes(repo: Path, name: str, data: bytes) -> None:
+    (repo / name).write_bytes(data)
+
+
+def test_shift_jis_suppression_without_reason_is_blocked(repo: Path) -> None:
+    # Windows で書いた Shift_JIS (cp932) のソース。UTF-8 として読むと落ちていた
+    write_bytes(repo, "a.py", f"import os  {NOQA}: F401  # 古い書き方\n".encode("cp932"))
+    result = check_staged(repo)
+    assert result.returncode == 1
+    assert "理由のない抑制" in result.stderr
+    assert "古い書き方" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_shift_jis_suppression_with_reason_passes(repo: Path) -> None:
+    write_bytes(repo, "a.py", f"import os  {NOQA}: F401 -- 再エクスポートのため\n".encode("cp932"))
+    result = check_staged(repo)
+    assert result.returncode == 0, result.stderr
+
+
+def test_undecodable_bytes_do_not_stop_the_check(repo: Path) -> None:
+    # UTF-8 でも cp932 でも読めないバイトは置き換えて読み、抑制の検査は続ける
+    write_bytes(repo, "a.py", b"x = 1  # \x81\n" + f"import os  {NOQA}: F401\n".encode())
+    result = check_staged(repo)
+    assert result.returncode == 1
+    assert "理由のない抑制" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_shift_jis_commit_message_ack_is_read(repo: Path) -> None:
+    write(repo, ".pre-commit-config.yaml", "repos: []  # 変えた\n")
+    git(repo, "add", "-A")
+    msg = repo / "MSG"
+    msg.write_bytes("フックの設定を変える\n\nQuality-Ack: 人間が確認した\n".encode("cp932"))
+    result = subprocess.run(
+        [sys.executable, str(GUARD), "--commit-msg", str(msg)],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_range_reads_shift_jis_commits(repo: Path) -> None:
+    git(repo, "switch", "-q", "-c", "work")
+    write_bytes(repo, "a.py", f"import os  {NOQA}: F401  # 古い書き方\n".encode("cp932"))
+    commit(repo, "Shift_JIS のファイルを足す")
+    result = run_range(repo, "main..work")
+    assert result.returncode == 1
+    assert "理由のない抑制" in result.stderr
+    assert "Traceback" not in result.stderr
