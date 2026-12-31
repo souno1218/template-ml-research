@@ -5,14 +5,15 @@
 ```
 src/project_name/
   registry.py   差し込み口 (名前 → 実装)
-  jobs.py       ジョブ (scripts/run.py が設定の [run] job で選ぶ)。example は仕組みの確認用
+  jobs.py       ジョブ (scripts/run.py が設定の [run] job で選ぶ)。example は仕組みの確認用 (表のデータ、numpy だけ)
+  torch_jobs.py PyTorch を使うジョブ。example_torch は仕組みの確認用
   eval/         指標 (metrics.py)。施策のコードから分けて置く
-  lab/          研究の道具 (Proposal の検査と索引、実行の記録、git の確認、評価データの照合、比較)
-  utils.py      デバイス選択と seed 固定
-scripts/        実行の入口 (run、sweep、launch、collect、compare、rescore、publish、fetch、new_experiment、renumber、index、progress)
+  lab/          研究の道具 (Proposal の検査と索引、実行の記録、git の確認、評価データの照合と分割の検査、比較)。PyTorch は使わない
+  utils.py      PyTorch のデバイス選択と seed 固定
+scripts/        実行の入口 (run、sweep、launch、collect、compare、rescore、publish、fetch、new_experiment、renumber、index、progress、check_data)
 scripts/hooks/  Claude Code の hooks (.claude/settings.json から呼ぶ)
 configs/        基準線などの共通の設定
-bench/          評価データ (版ごと) と物差し (ruler.toml)
+bench/          評価データ (版ごと。_template は雛形) と物差し (ruler.toml)
 experiments/    施策ごとの設定・試作・集計 (_template はテンプレート)
 ```
 
@@ -28,6 +29,8 @@ from project_name.registry import register
 class MLP(nn.Module): ...
 ```
 
+- PyTorch を使う部品のモジュールは `registry.TORCH_MODULES` に書く (要るときだけ読み込む)。PyTorch を外す手順は README にある。
+- CSV・npz・jsonl 以外の評価データは、読み方を `@register("reader", ".parquet")` の形で足す (`lab/tables.py`)。
 - 決まっている種類は `registry.KINDS`。種類や差し込み口を足すのは、PR だけでよい。
 - 施策の試作は `experiments/Exxxx-*/code/` に置き、同じ `register` で登録する。設定ファイルの `[run] plugins` にそのディレクトリを書くと、実行時に読み込まれる。**試作のために `src/project_name/` を書き換えない。**
 

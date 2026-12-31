@@ -17,6 +17,7 @@ from pathlib import Path
 from project_name.eval.metrics import Metric, get_metric
 from project_name.lab import gitstate
 from project_name.lab.card import format_interval
+from project_name.lab.data import DataError
 from project_name.lab.proposals import exp_dir, find, planned_ruler
 from project_name.lab.results import Result, load_results, plugin_dirs
 from project_name.lab.ruler import load_ruler
@@ -68,9 +69,14 @@ def main() -> int:
         print(f"写した: {variant} seed {seed} ← {r.run_id}")
 
     # 集計は results/ にあるもの全部から作る (別のマシンで写して push された結果も含める)
-    rows = load_results(results, runs_dir)
+    rows = load_results(results, runs_dir, root)
     metrics = summary_metrics(root, planned_ruler(proposal), rows)
-    (results / "summary.md").write_text(summary(args.experiment, rows, metrics))
+    try:
+        text = summary(args.experiment, rows, metrics)
+    except DataError as e:
+        print(f"summary.md は書き直さない (前のものを残す): {e}", file=sys.stderr)
+        return 1
+    (results / "summary.md").write_text(text)
     print(f"書いた: {(results / 'summary.md').relative_to(root)}")
     return 0
 

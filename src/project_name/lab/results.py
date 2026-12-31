@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import tomllib
 from collections.abc import Iterable
@@ -13,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from project_name.lab.data import DataError, load_data, open_holdout
+from project_name.lab.private import attach_private
 from project_name.lab.samples import Samples, find_samples, read_samples
 
 
@@ -26,6 +29,7 @@ class Result:
     metrics: dict[str, Any]
     config: dict[str, Any]
     samples_path: Path | None
+    root: Path | None = None  # リポジトリの根 (評価データを引くとき。省くと今いる場所から探す)
 
     @property
     def holdout_reason(self) -> str | None:
@@ -38,11 +42,22 @@ class Result:
         return {k: float(v) for k, v in self.metrics.get("cost", {}).items()}
 
     def samples(self) -> Samples | None:
-        return None if self.samples_path is None else read_samples(self.samples_path)
+        """1 件ごとの記録。結果に残せない列は、手元の評価データから足す (なければ DataError)。"""
+        if self.samples_path is None:
+            return None
+        samples = read_samples(self.samples_path)
+        info = self.meta.get("data") or {}
+        if not info.get("private"):
+            return samples
+        data = load_data(info["version"], self.root)
+        if data.fingerprint() != info["sha256"]:
+            raise DataError(f"評価データ {data.version} が、計算したときの内容と違う")
+        with open_holdout() if self.holdout_reason else contextlib.nullcontext():
+            return attach_private(samples, data, info["split"])
 
 
-def load_results(results_dir: Path, runs_dir: Path) -> list[Result]:
-    """results/ にある結果を、案の名前と seed の順に返す。"""
+def load_results(results_dir: Path, runs_dir: Path, root: Path | None = None) -> list[Result]:
+    """results/ にある結果を、案の名前と seed の順に返す。root はリポジトリの根。"""
     out = []
     for d in results_dir.glob("*/s*"):
         if not d.name[1:].isdigit() or not (d / "metrics.json").exists():
@@ -57,6 +72,7 @@ def load_results(results_dir: Path, runs_dir: Path) -> list[Result]:
                 metrics=json.loads((d / "metrics.json").read_text()),
                 config=tomllib.loads(config_path.read_text()) if config_path.exists() else {},
                 samples_path=find_samples(d) or find_samples(runs_dir / meta["run_id"]),
+                root=root,
             )
         )
     return sorted(out, key=lambda r: (r.variant, r.seed))

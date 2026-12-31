@@ -8,8 +8,9 @@
 - `run.py` は次のときに実行を拒否する:
   - 作業ツリーに未コミットの変更がある
   - HEAD が、追跡している `origin` のブランチと一致しない (push していない、または pull していない)
-  - 設定に評価データ (`[eval] data` と `split`) があり、`data.toml` のハッシュと合わない、または封印した分割を印なしで使っている
+  - 設定に評価データ (`[eval] data` と `split`) があり、`data.toml` のハッシュと合わない、このマシンにない、分割の検査に通らない、または封印した分割を印なしで使っている
 - 例外は `--dev`。動作確認用で、`runs/dev/` に書かれ、`collect.py` は集計しない。
+- GitHub に置けないデータの場所は、マシンごとに `~/.config/ml-research/stores.toml` に `<置き場所の名前> = "<ディレクトリ>"` と書く (リポジトリには書かない)。
 
 ## 2. 実行の記録
 
@@ -18,7 +19,7 @@
 | ファイル | 中身 |
 |---|---|
 | `config.toml` | 継承を展開した設定 |
-| `meta.json` | run_id、施策、案、seed、commit、ブランチ、dirty、ルールの版、評価データの版とハッシュ、計算の前に決めた物差し、マシン名、OS、Python とライブラリの版、デバイス、開始・終了の時刻、終了の状態 |
+| `meta.json` | run_id、施策、案、seed、commit、ブランチ、dirty、ルールの版、評価データの版・ハッシュ・分割の検査の結果、計算の前に決めた物差し、マシン名、OS、Python とライブラリの版、デバイス、開始・終了の時刻、終了の状態 |
 | `log.txt` | 標準出力と標準エラー |
 | `metrics.json` | 学習の数字と、重さ `cost` (ジョブが書く) |
 | `per_sample.jsonl` / `.npz` | 1 件ごとの正解とモデルの出力 (評価をするジョブが書く。`evaluation.md` 2 節) |
@@ -55,12 +56,11 @@ cd ~/<repo> && git fetch -q origin && git switch -q exp/E0001-larger-lr && git p
 ```
 
 - `scripts/launch.py` は commit を照合し、pueue のタスクとして登録して、すぐに戻る。
-  タスクは `sweep.py` → `collect.py` → (`--publish` を付けたら) `publish.py` → 結果の commit と push を順に行う。失敗したらそこで止まり、push しない。
+  タスクは `sweep.py` → `collect.py` → `compare.py` → (`--publish` を付けたら) `publish.py` → 結果の commit と push を順に行う。失敗したらそこで止まり、push しない。
 - 様子の見方と止め方は、登録したときに `launch.py` が表示する。
 - 同じ 1 行をもう一度貼ると、終わっていない (案, seed) だけを続きから回す。
 - マシンがスリープすると止まるので、長い計算の間はスリープしない設定にする。
-- pueue がなければ、`launch.py` が入れ方を表示して止まる。入れたら `.okf/architecture/machines.md` に書く。
-- pueue を入れられないマシンでは、末尾に `--detach` を付けると、端末から切り離したプロセスで回す (ログは `runs/_launch/*.log`)。
+- pueue がなければ、`launch.py` が入れ方を表示する。入れられないマシンでは、末尾に `--detach` を付けると、端末から切り離したプロセスで回す (ログは `runs/_launch/*.log`)。
 
 ## 4. 学習済みモデルの保管
 

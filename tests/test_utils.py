@@ -1,6 +1,8 @@
-import torch
+import pytest
 
-from project_name.utils import get_device, set_seed
+torch = pytest.importorskip("torch", reason="PyTorch を入れていないプロジェクト")
+
+from project_name.utils import get_device, set_seed  # noqa: E402 -- torch の有無を先に調べる
 
 
 def test_get_device_returns_device() -> None:

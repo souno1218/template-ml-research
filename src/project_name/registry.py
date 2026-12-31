@@ -19,10 +19,13 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-KINDS = ("job", "model", "data", "objective", "metric")
+KINDS = ("job", "model", "data", "objective", "metric", "reader")
 
 # 本体の部品を登録するモジュール。get の前に読み込む。部品のモジュールを足したらここにも書く
-BUILTIN_MODULES = ("project_name.jobs", "project_name.eval.metrics")
+BUILTIN_MODULES = ("project_name.jobs", "project_name.eval.metrics", "project_name.lab.tables")
+# PyTorch を使う部品のモジュール。ほかで見つからないときだけ読み込む (PyTorch は読み込みが遅く、
+# 入れていないプロジェクトもあるため)
+TORCH_MODULES = ("project_name.torch_jobs",)
 
 _REGISTRY: dict[str, dict[str, Any]] = {k: {} for k in KINDS}
 
@@ -47,15 +50,18 @@ def get(kind: str, name: str) -> Any:
     _load_builtin()
     if kind not in _REGISTRY:
         raise KeyError(f"未知の種類: {kind!r}。使える種類: {', '.join(KINDS)}")
+    if name not in _REGISTRY[kind] and has_torch():
+        _load_torch()
     try:
         return _REGISTRY[kind][name]
     except KeyError:
         known = sorted(_REGISTRY[kind])
-        raise KeyError(f"{kind}/{name} は登録されていない。登録済み: {known}") from None
+        hint = "" if has_torch() else " (PyTorch がないので、PyTorch の部品は読み込んでいない)"
+        raise KeyError(f"{kind}/{name} は登録されていない。登録済み: {known}{hint}") from None
 
 
 def names(kind: str) -> list[str]:
-    """その種類で登録済みの名前の一覧。"""
+    """その種類で登録済みの名前の一覧 (PyTorch の部品は、読み込んだ後だけ含む)。"""
     _load_builtin()
     return sorted(_REGISTRY[kind])
 
@@ -90,6 +96,16 @@ def _load_builtin() -> None:
     """本体の部品を登録する (最初の 1 回だけ読み込む)。"""
     for m in BUILTIN_MODULES:
         importlib.import_module(m)
+
+
+@functools.cache
+def _load_torch() -> None:
+    for m in TORCH_MODULES:
+        importlib.import_module(m)
+
+
+def has_torch() -> bool:
+    return importlib.util.find_spec("torch") is not None
 
 
 def _qualname(obj: Any) -> str:

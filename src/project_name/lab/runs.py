@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import importlib
 import importlib.metadata
+import importlib.util
 import json
 import platform
 import socket
@@ -34,16 +36,18 @@ def environment() -> dict[str, Any]:
         "python": sys.version.split()[0],
         "packages": pkgs,
     }
-    try:
-        import torch  # noqa: PLC0415 -- torch は読み込みが遅いので、環境を記録するときだけ読む
-
-        if torch.cuda.is_available():
-            env["device"] = torch.cuda.get_device_name(0)
-        else:
-            env["device"] = "mps" if torch.backends.mps.is_available() else "cpu"
-    except ImportError:
-        pass
+    env["device"] = _device()
     return env
+
+
+def _device() -> str:
+    if importlib.util.find_spec("torch") is None:
+        return "cpu"
+    # 読み込みが遅く、入れていないプロジェクトもあるので、環境を記録するときだけ読む
+    torch = importlib.import_module("torch")
+    if torch.cuda.is_available():
+        return torch.cuda.get_device_name(0)
+    return "mps" if torch.backends.mps.is_available() else "cpu"
 
 
 @dataclass

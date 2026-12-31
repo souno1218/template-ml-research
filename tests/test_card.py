@@ -77,6 +77,15 @@ def test_watched_metrics_are_shown_but_do_not_decide(lab: Lab) -> None:
     assert "参考: squared_error の差" in render_card("E0001", "題", "baseline", [c])
 
 
+def test_unchecked_split_is_shown(lab: Lab) -> None:
+    for variant, check in (("baseline", "ok"), ("a", "[columns] がない")):
+        lab.add(variant, 1.0, data={"version": "v1", "split": "dev", "split_check": check})
+    runs = lab.variants()
+    notes = compare(YARDSTICK, "a", runs["baseline"], runs["a"]).notes
+    assert "分割の検査が済んでいない: [columns] がない" in notes
+    assert compare(YARDSTICK, "a", runs["baseline"], runs["baseline"]).notes != notes
+
+
 @pytest.mark.parametrize(
     ("meta", "word"),
     [
