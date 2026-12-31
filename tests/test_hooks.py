@@ -92,6 +92,7 @@ def test_frozen_data_is_blocked_everywhere(repo: Path) -> None:
 def test_new_data_and_ruler_are_allowed_in_any_experiment(repo: Path) -> None:
     git(repo, "switch", "-q", "-c", "exp/E0001-lr")
     assert edit(repo, "bench/data/v2/data.toml").returncode == 0
+    assert edit(repo, "bench/data/v1/README.md").returncode == 0  # 説明は直してよい
     assert edit(repo, "bench/ruler.toml").returncode == 0
 
 

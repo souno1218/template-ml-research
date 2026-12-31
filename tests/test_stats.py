@@ -11,9 +11,11 @@ from project_name.lab.judge import Verdict, classify
 from project_name.lab.samples import Samples
 from project_name.lab.stats import (
     Interval,
+    Z,
     detectable_difference,
     metric_interval,
     paired_difference,
+    t_quantile,
     units_needed,
 )
 
@@ -152,6 +154,50 @@ def test_same_input_gives_same_interval() -> None:
 @pytest.mark.parametrize("metric", [SCORE, MEAN_SCORE])
 @pytest.mark.parametrize("position", [0, 1, 2])
 def test_every_unit_can_be_drawn(metric: Metric, position: int) -> None:
-    """3 件のうちどの 1 件が 1 でも、同じ区間 (0 から 1) になる。"""
+    """3 件のうちどの 1 件が 1 でも、引き直しの平均は 0 から 1 まで動く。"""
     i = metric_interval(metric, {0: scores(np.eye(3)[position])})
-    assert (i.lo, i.hi) == (0.0, 1.0)
+    widen = np.sqrt(3 / 2) * t_quantile(2) / Z
+    assert i.lo == pytest.approx((1 - widen) / 3)
+    assert i.hi == pytest.approx((1 + 2 * widen) / 3)
+
+
+@pytest.mark.parametrize(
+    ("df", "expected"), [(1, 12.7062), (2, 4.30265), (3, 3.18245), (30, 2.04227)]
+)
+def test_t_quantile_matches_table(df: int, expected: float) -> None:
+    assert t_quantile(df) == pytest.approx(expected, rel=2e-3)
+
+
+def test_t_quantile_is_precise_from_five_units() -> None:
+    assert [t_quantile(df) for df in (5, 9)] == pytest.approx([2.57058, 2.26216], rel=2e-4)
+
+
+def test_standard_error_matches_the_textbook() -> None:
+    """平均の標準誤差は、標本標準偏差 (n - 1 で割る) / √n。"""
+    values = np.random.default_rng(0).normal(size=5)
+    i = metric_interval(SCORE, {0: scores(values)})
+    assert i.se == pytest.approx(values.std(ddof=1) / np.sqrt(5), rel=0.03)
+
+
+def test_two_units_still_give_an_interval() -> None:
+    i = metric_interval(SCORE, {0: scores(np.array([0.0, 1.0]))})
+    assert i.lo < 0
+    assert i.hi > 1
+
+
+def test_one_unit_gives_no_interval() -> None:
+    i = metric_interval(SCORE, {0: scores(np.arange(5.0), group=np.zeros(5))})
+    assert i.units == 1
+    assert np.isnan([i.lo, i.hi, i.se]).all()
+
+
+def test_few_groups_rarely_claim_a_false_difference() -> None:
+    """まとまりが 5 つでも、差がないのに「上回る」と言う割合は 5% 以下 (広げなければ約 8%)。"""
+    rng = np.random.default_rng(0)
+    n_trials, group = 400, np.repeat(np.arange(5), 10)
+    zero = {0: scores(np.zeros(50), group=group)}
+    n_better = 0
+    for _ in range(n_trials):
+        noise = rng.normal(size=5)[group] + rng.normal(size=50)
+        n_better += paired_difference(SCORE, zero, {0: scores(noise, group=group)}).interval.lo > 0
+    assert n_better / n_trials <= 0.05

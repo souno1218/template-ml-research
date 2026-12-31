@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from project_name.lab import gitstate, runs
+from project_name.registry import has_torch
 
 
 def test_repo_root_outside_git_raises(tmp_path: Path) -> None:
@@ -17,5 +18,5 @@ def test_repo_root_outside_git_raises(tmp_path: Path) -> None:
 def test_environment_records_device_and_versions() -> None:
     env = runs.environment()
     assert env["device"]
-    assert "torch" in env["packages"]
+    assert ("torch" in env["packages"]) == has_torch()
     assert env["python"].count(".") == 2

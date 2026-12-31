@@ -2,7 +2,8 @@
 
 施策の中で変えてはいけないファイルの編集を止める。
 
-- 使い始めた評価データ (bench/data/<版>/ で data.toml が commit 済み) は、いつでも変えない。
+- 使い始めた評価データ (bench/data/<版>/ で data.toml が commit 済み) は、いつでも変えない
+  (説明の README.md は直してよい)。
 - ルール (docs/rules/、CLAUDE.md、AGENTS.md) と hooks (.claude/、scripts/hooks/) は、
   kind: infra の施策でだけ変える。
 
@@ -39,7 +40,8 @@ def main() -> int:
 
     parts = rel.split("/")
     is_in_version = rel.startswith("bench/data/") and len(parts) > len(("bench", "data", "v1"))
-    if is_in_version and git(root, "ls-files", f"bench/data/{parts[2]}/data.toml"):
+    is_frozen = is_in_version and rel != f"bench/data/{parts[2]}/README.md"  # 説明は直してよい
+    if is_frozen and git(root, "ls-files", f"bench/data/{parts[2]}/data.toml"):
         block(
             f"{rel} は使い始めた評価データ {parts[2]} のファイル。版は変更しない。"
             "データを足すときは次の版を作る (docs/rules/evaluation.md)"

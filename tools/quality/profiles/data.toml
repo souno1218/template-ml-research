@@ -1,0 +1,8 @@
+# GitHub に置けないデータの混入を止める検査 (中身は src/project_name/lab/leaks.py)。
+name = "data"
+detect = ["bench"]
+
+[[checks]]
+name = "data-leak"
+stage = "commit"
+run = ["uv run python scripts/check_data.py"]

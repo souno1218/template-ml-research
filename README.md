@@ -2,7 +2,7 @@
 
 <このプロジェクトの目的を1〜2文で>
 
-AI エージェント (Claude Code、Codex など) が実装・実験・記録の主体となって進める、機械学習 (PyTorch) の研究用テンプレートです。
+AI エージェント (Claude Code、Codex など) が実装・実験・記録の主体となって進める、機械学習の研究用テンプレートです。PyTorch のモデルにも、表のデータの軽いモデルにも使えます。
 AI への指示の入口は [AGENTS.md](AGENTS.md) (`CLAUDE.md` はこれを読み込むだけ)、運用ルールは [docs/rules/](docs/rules/) にあります。
 
 ## セットアップ
@@ -14,9 +14,16 @@ uv run pre-commit install
 
 最初に `pyproject.toml` の `name`、`src/project_name/` の名前、この README の題を、プロジェクト名に合わせて直します。
 
+PyTorch を使わないなら、`pyproject.toml` の `default-groups` から `"torch"` を外し、次の 4 つを消して `uv sync` をやり直します
+(テストのファイルを消すので、この commit には人間が `Quality-Ack: PyTorch を使わない` の行を付けます)。
+
+```bash
+git rm src/project_name/utils.py src/project_name/torch_jobs.py configs/base/example_torch.toml tests/test_utils.py
+```
+
 ## 研究の流れ
 
-1. 問いを `.okf/questions/` に書き、評価データを `bench/data/v1/` に、物差し (ゴールと、今の指標) を `bench/ruler.toml` に置く。
+1. 問いを `.okf/questions/` に書き、評価データを `bench/data/v1/` に (`bench/_template/` を写す)、物差し (ゴールと、今の指標) を `bench/ruler.toml` に置く。
 2. 施策を提案する: `uv run scripts/new_experiment.py --title "..." --slug ... --kind model --question Q1 --by <tool>/<model>`。
    Proposal (要約・仮説・予測・判断の目安・予算) を書いて PR を作り、人間が「承認」とコメントする。
 3. 実装して回す: `uv run scripts/sweep.py experiments/E0001-*/sweep.toml` (push 済みの commit からだけ動く)。
@@ -34,6 +41,8 @@ uv run pre-commit install
 | 仕組み | 何を防ぐか | どこで |
 |---|---|---|
 | 評価データの版とハッシュ | AI や人がデータを変えて数字を良く見せる | `bench/data/`、`lab/data.py`、テスト、`run.py`、hooks |
+| 分割の検査と「使える時刻」の表 | 学習と評価の重なり、未来の情報の混入 | `lab/splits.py`、`run.py`、テスト、版の `README.md` |
+| 置き場所の分離と混入の検査 | GitHub に置けないデータや正解の公開 | `data.toml` の `store`・`private`、`scripts/check_data.py` (commit・push・CI) |
 | 1 件ごとの記録と、物差しの記録 | 指標を変えるたびの測り直し、結果を見てからの指標選び | `lab/samples.py`、`eval/metrics.py`、`bench/ruler.toml`、`compare.py` の「探索」 |
 | 封印した分割 | 何度も選ぶうちに、評価データにだけ合ってしまう | `data.toml` の `role`、`bench/holdout-log.md` |
 | 比較の 1 枚 (差・重さ・おすすめ) | 指標だけで決め、簡素な案を落とす | `scripts/compare.py`、人間の選択 |

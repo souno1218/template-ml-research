@@ -9,6 +9,7 @@ from typing import Any
 from project_name.lab.judge import Verdict, Yardstick, advise, classify, cost_ratios, weigh
 from project_name.lab.results import Result
 from project_name.lab.samples import Samples
+from project_name.lab.splits import CHECKED
 from project_name.lab.stats import (
     Difference,
     Interval,
@@ -69,6 +70,7 @@ def compare(
             *_exploration_notes(yardstick, pairs),
             *_direction_notes(difference.interval, yardstick.tolerance),
             *_reliability_notes(difference, base.keys() ^ cand.keys()),
+            *_split_notes(pairs),
             *_machine_notes(pairs),
         ],
     )
@@ -223,6 +225,16 @@ def _reliability_notes(difference: Difference, unpaired_seeds: set[int]) -> list
     if difference.interval.units < MIN_UNITS:
         out.append(f"独立な単位が {difference.interval.units} 個しかない。区間は狭すぎることがある")
     return out
+
+
+def _split_notes(pairs: Sequence[tuple[Result, Result]]) -> list[str]:
+    checks = {
+        str(data["split_check"])
+        for pair in pairs
+        for r in pair
+        if (data := r.meta.get("data") or {}).get("split_check", CHECKED) != CHECKED
+    }
+    return [f"分割の検査が済んでいない: {c}" for c in sorted(checks)]
 
 
 def _machine_notes(pairs: Sequence[tuple[Result, Result]]) -> list[str]:

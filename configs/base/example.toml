@@ -1,23 +1,23 @@
-# 仕組みを確かめるための例 (src/project_name/jobs.py の example)。実際の研究の基準線に置き換える。
+# 仕組みを確かめるための例 (src/project_name/jobs.py の example、numpy だけ)。実際の研究の基準線に置き換える。
+# PyTorch を使う例は example_torch.toml。
 
 [run]
 job = "example"
-device = "cpu"         # "auto" なら cuda -> mps -> cpu
-deterministic = true   # 決定的な実装だけを使う (docs/rules/running.md)
 publish = []           # GitHub Releases に保管するファイル (例: ["model.pt"])
 
 [data]
 data_seed = 0
-n_train = 256
-n_test = 64
+n_train_groups = 100
+n_test_groups = 50
+per_group = 8
 d_in = 4
-noise = 0.1
 
 [train]
 steps = 200
-lr = 0.05
+lr = 0.5
+l2 = 0.001
 
 [eval]
-# 評価データを使うときは、版と分割を書く。run.py が照合し、版とハッシュを記録する
+# 評価データを使うときは、版と分割を書く。run.py が照合と分割の検査をし、版とハッシュを記録する
 # data = "v1"
 # split = "dev"

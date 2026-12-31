@@ -2,10 +2,12 @@
 
 区間はブートストラップの 95% 区間。まとまり (group) があれば、まとまりごと引き直す
 (同じまとまりの中のサンプルは互いに似ていて、独立ではないため)。
+単位が少ないときは、t 分布に合わせて区間を広げる。偏りの強い値では、それでも少し狭い。
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -25,6 +27,8 @@ MAX_DRAWS = 20_000_000  # 一度に引く乱数の数 (メモリの上限)
 QUANTILES = (0.025, 0.975)
 # 両側 5% の判定で、本当の差を 8 割の確率で見つけるのに要る、標準誤差の倍数 (1.96 + 0.84)
 DETECTABLE_SE = 2.8
+Z = 1.959964  # 正規分布の 97.5% 点
+MIN_UNITS = 2  # これより少なければ、ばらつきが分からない
 
 
 @dataclass(frozen=True)
@@ -120,10 +124,31 @@ def _interval(
         mean = float(statistic(lambda s: np.asarray(metric.value(s))))
         boots = _bootstrap_whole(metric, statistic, unit, rng)
     boots = boots[np.isfinite(boots)]
-    if boots.size == 0:
+    if boots.size == 0 or n_units < MIN_UNITS:
         return Interval(mean, float("nan"), float("nan"), float("nan"), n_units)
-    lo, hi = np.quantile(boots, QUANTILES)
-    return Interval(mean, float(lo), float(hi), float(boots.std()), n_units)
+    # ブートストラップの区間は、単位が少ないと狭すぎる。2 つの原因を分けて直す
+    spread = math.sqrt(n_units / (n_units - 1))  # 平均を同じデータから出した分
+    tail = t_quantile(n_units - 1) / Z  # ばらつきを少ない単位から見積もった分
+    lo, hi = mean + (np.quantile(boots, QUANTILES) - mean) * spread * tail
+    return Interval(mean, float(lo), float(hi), float(boots.std()) * spread, n_units)
+
+
+def t_quantile(df: int) -> float:
+    """自由度 df の t 分布の 97.5% 点。
+
+    3 以上は正規分布からの展開 (Abramowitz & Stegun 26.7.5) で、誤差は 0.2% より小さい。
+    """
+    exact = {1: 12.7062, 2: 4.30265}
+    if df in exact:
+        return exact[df]
+    z = Z
+    terms = (
+        (z**3 + z) / 4,
+        (5 * z**5 + 16 * z**3 + 3 * z) / 96,
+        (3 * z**7 + 19 * z**5 + 17 * z**3 - 15 * z) / 384,
+        (79 * z**9 + 776 * z**7 + 1482 * z**5 - 1920 * z**3 - 945 * z) / 92160,
+    )
+    return z + sum(term / df**k for k, term in enumerate(terms, start=1))
 
 
 def _unit_index(samples: Samples) -> np.ndarray:

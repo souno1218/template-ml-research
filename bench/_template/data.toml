@@ -1,0 +1,35 @@
+# 評価データの版の雛形。bench/data/v1/ に写して書く (使わない行は消す)。
+# 書式の説明: src/project_name/lab/data.py と splits.py
+version = "v1"
+description = "<何のデータか>"
+
+# GitHub に置けないデータのとき。実際の場所は、マシンごとに ~/.config/ml-research/stores.toml に
+#   my-store = "/path/to/data"
+# と書く
+store = "<置き場所の名前>"
+fetch = "<取得の台本>"
+terms = "<使える範囲 (利用規約)>"
+private = ["y"]                # 結果に残してはいけない列 (記録での名前)
+
+[columns]                      # 記録での列の名前 = データでの列の名前
+id = "<1 件を表す列>"
+group = "<互いに似たサンプルのまとまりの列>"
+time = "<予測する時刻の列>"
+y = "<正解の列>"
+
+[splits.train]
+file = "train.csv"
+sha256 = "<sha256sum の値>"
+n = 0
+role = "train"
+
+[splits.dev]
+file = "dev.csv"
+sha256 = "<sha256sum の値>"
+n = 0
+
+[splits.holdout]
+file = "holdout.csv"
+sha256 = "<sha256sum の値>"
+n = 0
+role = "holdout"

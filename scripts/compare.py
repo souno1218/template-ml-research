@@ -42,7 +42,7 @@ def main() -> int:
     root = gitstate.repo_root()
     proposal = find(root, args.experiment)
     results_dir = exp_dir(root, proposal) / "results"
-    normal, sealed = split_holdout(load_results(results_dir, root / args.runs_dir))
+    normal, sealed = split_holdout(load_results(results_dir, root / args.runs_dir, root))
     if sealed and not args.open_holdout:
         print(f"封印した分割の結果 {len(sealed)} 件は使わない (見るには --open-holdout)")
     results = sealed if args.open_holdout else normal
@@ -70,7 +70,7 @@ def main() -> int:
     for variant in args.variants or sorted(runs.keys() - {base}):
         try:
             comparisons.append(compare(yardstick, variant, runs[base], runs[variant]))
-        except (KeyError, ValueError) as e:
+        except (KeyError, ValueError) as e:  # DataError (評価データがない) も含む
             failed.append(f"{variant}: {e.args[0]}")
     for f in failed:
         print(f"比べられない: {f}", file=sys.stderr)

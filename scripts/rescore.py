@@ -41,7 +41,8 @@ def main() -> int:
         if planned is None or (args.experiments and p.id not in args.experiments):
             continue
         # 封印した分割の結果は、物差しを選ぶのに使わない
-        results, _ = split_holdout(load_results(exp_dir(root, p) / "results", root / args.runs_dir))
+        found = load_results(exp_dir(root, p) / "results", root / args.runs_dir, root)
+        results, _ = split_holdout(found)
         if not results:
             continue
         old = Yardstick(

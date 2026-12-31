@@ -953,7 +953,6 @@ dependencies = [
     { name = "numpy" },
     { name = "pyyaml" },
     { name = "tomli-w" },
-    { name = "torch" },
 ]
 
 [package.dev-dependencies]
@@ -967,13 +966,15 @@ dev = [
     { name = "ruff" },
     { name = "ty" },
 ]
+torch = [
+    { name = "torch" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "numpy", specifier = ">=2.0" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "tomli-w", specifier = ">=1.0" },
-    { name = "torch", specifier = ">=2.5" },
 ]
 
 [package.metadata.requires-dev]
@@ -987,6 +988,7 @@ dev = [
     { name = "ruff", specifier = ">=0.6" },
     { name = "ty", specifier = ">=0.0.107" },
 ]
+torch = [{ name = "torch", specifier = ">=2.5" }]
 
 [[package]]
 name = "pygments"

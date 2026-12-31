@@ -7,8 +7,9 @@ AI が渡すのは次の 1 行だけ (ブランチ・commit・施策 ID を埋�
 
 これを貼ると、commit を照合し、pueue (https://github.com/Nukesor/pueue) のタスクとして登録して、
 すぐに戻る。
-端末を閉じても計算は続く。タスクは sweep.py → collect.py → (--publish なら) publish.py
-→ 結果の commit と push を順に行う。様子は `pueue status`、`pueue follow <id>`、
+端末を閉じても計算は続く。タスクは sweep.py → collect.py → compare.py (比べる案があれば)
+→ (--publish なら) publish.py → 結果の commit と push を順に行う。
+様子は `pueue status`、`pueue follow <id>`、
 `uv run scripts/progress.py E0001 --watch 60` で見る。pueue がなければ入れ方を表示して止まる。
 
 Mac では、タスクが動いている間だけ caffeinate でスリープを止める
@@ -77,14 +78,20 @@ def child(args: argparse.Namespace, root: Path, status: Path) -> int:
     steps: list[tuple[str, list[str]]] = [
         ("sweep", [py, str(here / "sweep.py"), str(sweep)]),
         ("collect", [py, str(here / "collect.py"), args.experiment]),
+        # 評価データがこのマシンにしかないことがあるので、比較の 1 枚もここで作る
+        ("compare", [py, str(here / "compare.py"), args.experiment]),
     ]
     if args.open_holdout is not None:
         steps[0][1].extend(["--open-holdout", args.open_holdout])
+        steps[2][1].append("--open-holdout")
     if args.publish:
         steps.append(("publish", [py, str(here / "publish.py"), args.experiment]))
     for name, cmd in steps:
         write_status(status, phase=name, state="running")
         if run(cmd, root) != 0:
+            if name == "compare":
+                print("比較の 1 枚は作らなかった。結果の push は続ける", flush=True)
+                continue
             write_status(status, phase=name, state="failed")
             print(f"失敗: {name}。ここで止めた (結果は push していない)", flush=True)
             return 1

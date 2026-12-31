@@ -22,9 +22,11 @@ from pathlib import Path
 from project_name import registry
 from project_name.lab import gitstate
 from project_name.lab.config import dump_config, load_config
-from project_name.lab.data import load_data, open_holdout
+from project_name.lab.data import DataError, load_data, open_holdout
+from project_name.lab.private import drop_private
 from project_name.lab.proposals import list_proposals, planned_ruler, rules_version
 from project_name.lab.runs import environment, find_runs, make_run_id
+from project_name.lab.splits import data_for_run
 
 
 class Tee:
@@ -82,21 +84,16 @@ def main() -> int:
     registry.load_plugins(root / p for p in run_cfg.get("plugins", []))
     job = registry.get("job", run_cfg["job"])
 
-    # 評価データを使う設定なら、照合してから版とハッシュを記録する (変えていないデータで測った証拠)
+    # 評価データを使う設定なら、照合と分割の検査をしてから、版とハッシュを記録する
     data_info = None
     eval_cfg = cfg.get("eval", {})
     if eval_cfg.get("data"):
-        data = load_data(eval_cfg["data"], root)
-        data.verify()
-        split = eval_cfg["split"]
-        if data.is_holdout(split) and args.open_holdout is None:
-            print(
-                f"実行しません: 分割 {split} は封印されている。人間の了承を得て "
-                '--open-holdout "<理由>" を付ける (docs/rules/evaluation.md)',
-                file=sys.stderr,
-            )
+        is_open = args.open_holdout is not None
+        try:
+            data_info = data_for_run(eval_cfg["data"], eval_cfg["split"], root, is_open=is_open)
+        except DataError as e:
+            print(f"実行しません: {e}", file=sys.stderr)
             return 2
-        data_info = {"version": data.version, "split": split, "sha256": data.fingerprint()}
     # 計算の前に決めた物差しを残す。後で変えたら、比較の 1 枚に「探索」と出る
     ruler = next((planned_ruler(p) for p in list_proposals(root) if p.id == args.experiment), None)
 
@@ -153,6 +150,10 @@ def main() -> int:
             print(f"run {run_id}  commit {st.short}  job {run_cfg['job']}")
             with contextlib.nullcontext() if args.open_holdout is None else open_holdout():
                 job(cfg, run_dir, args.seed)
+                if data_info and data_info["private"]:
+                    data = load_data(data_info["version"], root)
+                    dropped = drop_private(run_dir, data, data_info["split"])
+                    print(f"結果に残せない列を、1 件ごとの記録から外した: {dropped}")
             if (run_dir / "metrics.json").exists():
                 meta["status"] = "ok"
             else:

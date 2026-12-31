@@ -22,6 +22,7 @@ from project_name.lab.proposals import (
     validate,
 )
 from project_name.lab.ruler import load_ruler
+from project_name.lab.splits import check_splits
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -80,7 +81,21 @@ def test_template_has_required_sections() -> None:
 
 @pytest.mark.parametrize("version", list_data(ROOT))
 def test_data_files_are_unchanged(version: str) -> None:
+    """リポジトリの外に置くデータは、このマシンにあるものだけを照合する。"""
     load_data(version, ROOT).verify()
+
+
+@pytest.mark.parametrize("version", list_data(ROOT))
+def test_data_splits_do_not_leak(version: str) -> None:
+    assert check_splits(load_data(version, ROOT)).errors == []
+
+
+@pytest.mark.parametrize("version", list_data(ROOT))
+def test_data_describes_when_features_are_known(version: str) -> None:
+    path = ROOT / "bench" / "data" / version / "README.md"
+    text = section(path.read_text(), "使える時刻") if path.exists() else None
+    assert text, f"{path} に「使える時刻」を書く (雛形: bench/_template/README.md)"
+    assert not re.search(r"<[^<>]+>", text), f"{path} の「使える時刻」が雛形のまま"
 
 
 def test_ruler_points_to_existing_metric_and_data() -> None:

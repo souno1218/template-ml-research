@@ -14,6 +14,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from data_repo import CLEAN, COLUMNS, make_data
+from project_name.lab.data import STORES_ENV
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -51,7 +54,7 @@ def make_repo(tmp_path: Path) -> Path:
     (root / "docs" / "rules" / "VERSION").write_text("1\n")
     (root / ".okf" / "proposals").mkdir(parents=True)
     (root / ".okf" / "proposals" / "E0001-lr.md").write_text(
-        "---\ntype: Proposal\nid: E0001\ntitle: 学習率\nmetric: squared_error\ntolerance: 0.01\n"
+        "---\ntype: Proposal\nid: E0001\ntitle: 学習率\nmetric: logloss\ntolerance: 0.01\n"
         "baseline: experiments/E0001-lr/configs/baseline.toml\n---\n"
     )
     (root / ".gitignore").write_text("runs/\n__pycache__/\n")
@@ -108,9 +111,9 @@ def test_run_and_collect(tmp_path: Path) -> None:
     assert r.returncode == 0, r.stderr
     summary = (root / "experiments" / "E0001-lr" / "results" / "summary.md").read_text()
     assert "baseline" in summary
-    assert "squared_error (95% 区間)" in summary
-    assert "train_loss" in summary
-    assert meta["ruler"] == {"metric": "squared_error", "tolerance": 0.01}
+    assert "logloss (95% 区間)" in summary
+    assert "| steps |" in summary
+    assert meta["ruler"] == {"metric": "logloss", "tolerance": 0.01}
 
 
 def test_dev_run_is_not_collected(tmp_path: Path) -> None:
@@ -248,9 +251,9 @@ def test_compare_writes_card_from_sweep(tmp_path: Path) -> None:
     assert "見分けられる差" in script(root, "compare.py", "E0001", "--plan").stdout
     assert script(root, "compare.py", "E0001", "--tolerance", "0.5").returncode == 0
     assert (results / "card.md").read_text() == card  # 別の見方では上書きしない
-    assert "探索" in (results / "card-squared_error-explore.md").read_text()
+    assert "探索" in (results / "card-logloss-explore.md").read_text()
 
-    r = script(root, "rescore.py", "--metric", "squared_error", "--tolerance", "0")
+    r = script(root, "rescore.py", "--metric", "logloss", "--tolerance", "0")
     assert r.returncode == 0, r.stderr
     assert "| E0001 |" in r.stdout
 
@@ -264,20 +267,20 @@ from project_name.registry import register
 @register("job", "sealed")
 def sealed(cfg, run_dir, seed):
     y = [float(v) for v in load_data("v1").path(cfg["eval"]["split"]).read_text().split()]
-    write_samples(run_dir, {"id": range(len(y)), "y": y, "pred": [0.0] * len(y)})
+    write_samples(run_dir, {"id": range(len(y)), "y": y, "prob": [0.5] * len(y)})
     (run_dir / "metrics.json").write_text(json.dumps({"n": len(y)}))
 """
 
 
 def make_sealed_repo(tmp_path: Path) -> Path:
-    digest = hashlib.sha256(b"1 2 3").hexdigest()
+    digest = hashlib.sha256(b"1 0 1").hexdigest()
     split = f'file = "x.txt"\nsha256 = "{digest}"\n'
     head = '[run]\njob = "sealed"\nplugins = ["experiments/E0001-lr/code"]\n[eval]\ndata = "v1"\n'
     configs = "experiments/E0001-lr/configs"
     return make_pushed_repo_with_sweep(
         tmp_path,
         {
-            "bench/data/v1/x.txt": "1 2 3",
+            "bench/data/v1/x.txt": "1 0 1",
             "bench/data/v1/data.toml": 'version = "v1"\n'
             f'[splits.dev]\n{split}[splits.final]\nrole = "holdout"\n{split}',
             "experiments/E0001-lr/code/job.py": SEALED_JOB,
@@ -322,12 +325,88 @@ def test_holdout_needs_reason_and_is_logged(tmp_path: Path) -> None:
     r = script(root, "compare.py", "E0001")
     assert r.returncode == 0, r.stderr
     assert "final" not in (results / "card.md").read_text()
-    out = script(root, "rescore.py", "--metric", "squared_error", "--tolerance", "0").stdout
+    out = script(root, "rescore.py", "--metric", "logloss", "--tolerance", "0").stdout
     assert "| a |" in out
     assert "final" not in out
     r = script(root, "compare.py", "E0001", "--open-holdout", "--base", "final_baseline")
     assert r.returncode == 0, r.stderr
     assert "## final_a" in (results / "card-holdout.md").read_text()
+
+
+PRIVATE_JOB = """
+import json, os
+from project_name.lab.data import load_data
+from project_name.lab.samples import write_samples
+from project_name.lab.tables import read_columns
+from project_name.registry import register
+
+@register("job", "private")
+def private(cfg, run_dir, seed):
+    t = read_columns(load_data("v1").path("dev"), ["key", "won"])
+    p = [abs(y - cfg["error"]) for y in t["won"]]
+    write_samples(run_dir, {"id": t["key"], "y": t["won"], "prob": p})
+    (run_dir / "metrics.json").write_text(json.dumps({"n": len(p)}))
+"""
+
+
+def test_private_data_stays_out_of_results(tmp_path: Path, monkeypatch) -> None:
+    """外に置いたデータで計算から比較まで通り、正解の列は push されない。"""
+    shelf, stores = tmp_path / "shelf", tmp_path / "stores.toml"
+    stores.write_text(f'shelf = "{shelf}"\n')
+    monkeypatch.setenv(STORES_ENV, str(stores))
+    source = make_data(
+        tmp_path / "source", head=f'store = "shelf"\nprivate = ["y"]\n{COLUMNS}', files_dir=shelf
+    )
+    head = '[run]\njob = "private"\nplugins = ["experiments/E0001-lr/code"]\n'
+    head += '[eval]\ndata = "v1"\nsplit = "dev"\n'
+    configs = "experiments/E0001-lr/configs"
+    root = make_pushed_repo_with_sweep(
+        tmp_path,
+        {
+            "bench/data/v1/data.toml": (source.root / "data.toml").read_text(),
+            "experiments/E0001-lr/code/job.py": PRIVATE_JOB,
+            f"{configs}/baseline.toml": f"error = 0.4\n{head}",
+            f"{configs}/a.toml": f"error = 0.1\n{head}",
+        },
+        '["baseline", "a"]',
+    )
+    short = git(root, "rev-parse", "--short", "HEAD")
+    r = script(root, "launch.py", "E0001", "--commit", short, "--foreground")
+    assert r.returncode == 0, r.stdout + r.stderr
+    results = "experiments/E0001-lr/results"
+    record = git(root, "show", f"origin/main:{results}/a/s0/per_sample.jsonl")
+    assert '"prob"' in record
+    assert '"y"' not in record
+    assert "**上回る**" in git(root, "show", f"origin/main:{results}/card.md")
+    assert script(root, "check_data.py").returncode == 0
+
+    summary = (root / results / "summary.md").read_text()
+    stores.unlink()  # データのないマシン
+    r = script(root, "compare.py", "E0001")
+    assert r.returncode == 1
+    assert "このマシンで決まっていない" in r.stderr
+    assert script(root, "collect.py", "E0001").returncode == 1
+    assert (root / results / "summary.md").read_text() == summary
+
+    (root / "part.csv").write_text("key\n4\n")
+    git(root, "add", "part.csv")
+    r = script(root, "check_data.py")
+    assert r.returncode == 1
+    assert "part.csv" in r.stderr
+
+
+def test_leaking_split_stops_the_run(tmp_path: Path) -> None:
+    leaking = {**CLEAN, "dev": CLEAN["train"]}
+    source = make_data(tmp_path / "source", leaking)
+    files = {f"bench/data/v1/{p.name}": p.read_text() for p in source.root.iterdir()}
+    config = "experiments/E0001-lr/configs/baseline.toml"
+    text = 'inherit = "../../../configs/base/example.toml"\n[eval]\ndata = "v1"\nsplit = "dev"\n'
+    root = make_pushed_repo_with_sweep(tmp_path, {**files, config: text})
+    args = ["--config", config, "--experiment", "E0001", "--variant", "baseline"]
+    r = script(root, "run.py", *args)
+    assert r.returncode == 2
+    assert "同じ id" in r.stderr
+    assert not (root / "runs").exists()
 
 
 def test_large_samples_stay_out_of_git(tmp_path: Path, monkeypatch, capsys) -> None:
