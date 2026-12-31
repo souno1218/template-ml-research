@@ -1,5 +1,9 @@
 # 知識ベースの履歴
 
+## 2026-12-31
+
+* **Proposal**: [物差しを変えやすくし、人間が選び、監視を問題ごとに変えられる枠組みにする](proposals/flexible-framework.md)。先に使った研究で困ったことを直す設計 (実装はまだ)。
+
 ## 2026-12-05
 
 * **Decision**: [template-base のコードの検査とレビュー観点を、本体にかける](decisions/adopt-quality-checks.md)。ルールを v4 にした。
