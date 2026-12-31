@@ -139,3 +139,19 @@ def test_detectable_difference_scales_with_error() -> None:
     assert units_needed(i, 0.14) == 200
     with pytest.raises(ValueError, match="正の数"):
         units_needed(i, 0.0)
+
+
+def test_same_input_gives_same_interval() -> None:
+    """比較の 1 枚を作り直しても、数字が揺れない。"""
+    rng = np.random.default_rng(0)
+    a, b = {0: scores(rng.normal(size=30))}, {0: scores(rng.normal(size=30))}
+    assert paired_difference(SCORE, a, b) == paired_difference(SCORE, a, b)
+    assert metric_interval(MEAN_SCORE, a) == metric_interval(MEAN_SCORE, a)
+
+
+@pytest.mark.parametrize("metric", [SCORE, MEAN_SCORE])
+@pytest.mark.parametrize("position", [0, 1, 2])
+def test_every_unit_can_be_drawn(metric: Metric, position: int) -> None:
+    """3 件のうちどの 1 件が 1 でも、同じ区間 (0 から 1) になる。"""
+    i = metric_interval(metric, {0: scores(np.eye(3)[position])})
+    assert (i.lo, i.hi) == (0.0, 1.0)

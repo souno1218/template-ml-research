@@ -44,9 +44,9 @@ def test_weigh(ratios: dict[str, float], expected: Weight) -> None:
 
 
 def test_cost_ratios_use_items_recorded_on_both_sides() -> None:
-    assert cost_ratios({"params": 10, "train_sec": 0, "x": 1}, {"params": 5, "train_sec": 1}) == {
-        "params": 0.5
-    }
+    base = {"params": 10, "infer_sec": 0.02, "train_sec": 0, "x": 1}
+    cand = {"params": 5, "infer_sec": 0.04, "train_sec": 1}
+    assert cost_ratios(base, cand) == {"params": 0.5, "infer_sec": 2.0}
 
 
 @pytest.mark.parametrize(

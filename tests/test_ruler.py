@@ -40,6 +40,7 @@ def test_ruler_is_read(tmp_path: Path) -> None:
     ruler = load_ruler(tmp_path)
     assert ruler is not None
     assert (ruler.metric, ruler.tolerance, ruler.watch) == ("logloss", 0.003, ("auc",))
+    assert (ruler.data, ruler.split) == ("v1", "dev")
     assert ruler.spec["goal"]["metric"] == "auc"
 
 
