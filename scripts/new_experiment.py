@@ -119,7 +119,7 @@ def main() -> int:
         path.write_text(text)
     print(f"作った: .okf/proposals/{stem}.md と experiments/{stem}/ (ブランチ {branch})")
     print("次は Proposal の本文と frontmatter (baseline、variants、tier) を埋め、")
-    print(".okf/log.md に 1 行足して、commit・push し、PR を作る (docs/rules/lifecycle.md)")
+    print("commit・push して PR を作る (docs/rules/lifecycle.md)")
     return 0
 
 

@@ -13,10 +13,12 @@ from project_name.lab.branches import id_conflicts
 from project_name.lab.data import list_data, load_data
 from project_name.lab.proposals import (
     REQUIRED_SECTIONS,
+    is_placeholder,
     list_proposals,
     read_doc,
     render_indexes,
     rules_version,
+    section,
     validate,
 )
 from project_name.lab.ruler import load_ruler
@@ -71,7 +73,9 @@ def test_indexes_are_up_to_date() -> None:
 def test_template_has_required_sections() -> None:
     body = read_doc(ROOT / "experiments" / "_template" / "proposal.md").body
     for sec in REQUIRED_SECTIONS:
-        assert f"# {sec}" in body
+        text = section(body, sec)
+        assert text is not None, sec
+        assert is_placeholder(text), f"{sec} を埋めなくても、検査を通ってしまう"
 
 
 @pytest.mark.parametrize("version", list_data(ROOT))

@@ -49,7 +49,7 @@ tier: screen
 # 予算
 
 <段階 (smoke / screen / confirm)、見込みの計算時間、マシン。
-この件数と seed で見分けられる差 (似た施策の結果があれば uv run scripts/compare.py <ID> --plan)。>
+この件数と seed で見分けられる差 (似た施策の結果があれば uv run scripts/compare.py E0001 --plan)。>
 
 # 中止の条件
 
