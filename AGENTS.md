@@ -19,9 +19,10 @@
 
 1. **リポジトリに書いていないことは、決まっていない・起きていない。** 決めたことは Decision に、結果は Experiment に、その場で書いて commit する。
 2. **本体 (`src/project_name/`) には、採用と判定された施策のコードだけを入れる。** 試作は `experiments/Exxxx-*/code/` に置き、registry で差し込む。
-3. **1 つの施策の中で、評価 (`bench/`) とルール (`docs/rules/`) を変えない。** 変えたいときは、それ自体を別の施策として提案する。
+3. **判定に使う物差しは、結果を見る前に決める。** 使い始めた評価データは変えない。物差しを変えるときと、封印した分割を開けるときは、人間の了承を得る。
+   ルール (`docs/rules/`) は、モデルの施策とは別の PR で変える。
 4. **計算は、GitHub に push 済みの commit からだけ回す** (`scripts/run.py` が強制する)。
-5. **main に直接 push しない。** main に入るのは、人間がマージした Pull Request だけ。人間の承認は「施策の開始」と「採用の判定」の 2 か所。
+5. **main に直接 push しない。** main に入るのは、人間がマージした Pull Request だけ。人間の承認は「施策の開始」と「採否の選択」の 2 か所。**採否を選ぶのは人間**で、AI は材料とおすすめを出す。
 
 3〜5 の一部は `.claude/settings.json` の hooks が機械で止める。止められたら、迂回せずに理由を読み、施策を分けるか人間に頼む。
 この hooks が効くのは Claude Code だけ。ほかのツールでは止めてくれないので、上のルールを自分で守る (pre-commit・CI・`scripts/run.py` の検査は、どのツールでも効く)。
@@ -32,6 +33,7 @@
 uv run --no-project python tools/quality/check.py   # lint・整形・型・テスト・変更した行のカバレッジ (ルールの検査を含む)
 uv run python tools/okf/validate.py .okf --strict
 uv run scripts/new_experiment.py --title "..." --slug ... --kind model --question Q1 --by <tool>/<model>
+uv run scripts/collect.py E0001 && uv run scripts/compare.py E0001   # 集計と、比較の 1 枚
 uv run scripts/index.py           # .okf/*/index.md を作り直す
 ```
 

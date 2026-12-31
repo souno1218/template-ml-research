@@ -1,4 +1,4 @@
-"""ルールを機械で守らせる検査。Proposal・索引・評価一式・入口の文書・hooks。"""
+"""ルールを機械で守らせる検査。Proposal・索引・評価データ・物差し・入口の文書・hooks。"""
 
 from __future__ import annotations
 
@@ -8,6 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from project_name.eval.metrics import get_metric
+from project_name.lab.branches import id_conflicts
+from project_name.lab.data import list_data, load_data
 from project_name.lab.proposals import (
     REQUIRED_SECTIONS,
     list_proposals,
@@ -16,7 +19,7 @@ from project_name.lab.proposals import (
     rules_version,
     validate,
 )
-from project_name.lab.suite import list_suites, load_suite
+from project_name.lab.ruler import load_ruler
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -51,6 +54,13 @@ def test_proposal_ids_are_unique() -> None:
     assert len(ids) == len(set(ids))
 
 
+def test_proposal_ids_do_not_clash_with_other_branches() -> None:
+    stems = {
+        p.stem: str((p.meta.get("generated") or {}).get("at", "")) for p in list_proposals(ROOT)
+    }
+    assert id_conflicts(ROOT, stems) == []
+
+
 def test_indexes_are_up_to_date() -> None:
     for path, text in render_indexes(ROOT).items():
         message = f"{path.relative_to(ROOT)} が古い。uv run scripts/index.py で作り直す"
@@ -64,9 +74,20 @@ def test_template_has_required_sections() -> None:
         assert f"# {sec}" in body
 
 
-@pytest.mark.parametrize("version", list_suites(ROOT))
-def test_suite_files_are_unchanged(version: str) -> None:
-    load_suite(version, ROOT).verify()
+@pytest.mark.parametrize("version", list_data(ROOT))
+def test_data_files_are_unchanged(version: str) -> None:
+    load_data(version, ROOT).verify()
+
+
+def test_ruler_points_to_existing_metric_and_data() -> None:
+    ruler = load_ruler(ROOT)
+    if ruler is None:
+        return  # まだ物差しを決めていない
+    goal = ruler.spec["goal"]
+    for name in (ruler.metric, goal["metric"], *ruler.watch):
+        assert get_metric(name)
+    assert ruler.split in load_data(ruler.data, ROOT).split_names()
+    assert goal["split"] in load_data(goal["data"], ROOT).split_names()
 
 
 def test_hooks_point_to_existing_scripts() -> None:

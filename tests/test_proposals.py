@@ -4,9 +4,21 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from project_name.lab.proposals import read_doc, render_indexes, validate
+import pytest
+
+from project_name.lab.proposals import (
+    baseline_variant,
+    planned_ruler,
+    read_doc,
+    render_indexes,
+    validate,
+)
 
 GOOD_BODY = """
+# 要約
+
+学習率を 2 倍にして、同じ性能に速く着くかを見る。CPU で数分。
+
 # 問いと仮説
 
 学習率を上げると収束が速くなる。
@@ -21,9 +33,9 @@ GOOD_BODY = """
 
 test_mse が 0〜10% 下がる。
 
-# 合格の基準
+# 判断の目安
 
-test_mse の 95% 区間が基準線と重ならない。
+squared_error で上回れば採用を勧める。
 
 # 予算
 
@@ -40,8 +52,8 @@ def _repo(tmp_path: Path) -> Path:
         "---\ntype: Question\ntitle: 速くなるか\ndescription: d\nid: Q1\nstate: open\n---\n"
         "\n# 問い\n\nx\n"
     )
-    (tmp_path / "bench" / "suites" / "v1").mkdir(parents=True)
-    (tmp_path / "bench" / "suites" / "v1" / "suite.toml").write_text('version = "v1"\n')
+    (tmp_path / "bench" / "data" / "v1").mkdir(parents=True)
+    (tmp_path / "bench" / "data" / "v1" / "data.toml").write_text('version = "v1"\n')
     return tmp_path
 
 
@@ -54,8 +66,8 @@ def _write(root: Path, stem: str, meta: str, body: str = GOOD_BODY) -> Path:
 META = (
     "type: Proposal\ntitle: t\ndescription: d\nstatus: draft\nid: E0001\n"
     "state: proposed\nkind: model\nquestion: Q1\nbranch: exp/E0001-lr\n"
-    "rules_version: 1\nsuite: v1\nbaseline: b\nvariants: [baseline]\n"
-    "tier: screen"
+    "rules_version: 1\ndata: v1\nmetric: squared_error\ntolerance: 0.01\nbaseline: b\n"
+    "variants: [baseline]\ntier: screen"
 )
 
 
@@ -68,7 +80,7 @@ def test_validate_catches_problems(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     bad = (
         META.replace("question: Q1", "question: Q9")
-        .replace("branch: exp/E0001-lr", "branch: exp/wrong")
+        .replace("branch: exp/E0001-lr", "branch: main")
         .replace("tier: screen", "tier: huge")
         .replace("state: proposed", "state: adopted")
         .replace("rules_version: 1", "rules_version: 3")
@@ -82,7 +94,7 @@ def test_validate_catches_problems(tmp_path: Path) -> None:
 
 def test_infra_needs_dash_question(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    meta = META.replace("kind: model", "kind: infra").replace("suite: v1", 'suite: "-"')
+    meta = META.replace("kind: model", "kind: infra").replace("data: v1", 'data: "-"')
     errs = validate(read_doc(_write(root, "E0001-lr", meta)), root)
     assert any("infra" in e for e in errs)
 
@@ -120,12 +132,47 @@ def test_validate_lists_missing_fields_first(tmp_path: Path) -> None:
     ]
 
 
-def test_validate_needs_suite_except_infra(tmp_path: Path) -> None:
+def test_validate_needs_yardstick_except_infra(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    errs = validate(
-        read_doc(_write(root, "E0001-lr", META.replace("suite: v1", "suite: v9"))), root
+    meta = (
+        META.replace("data: v1", "data: v9")
+        .replace("metric: squared_error", 'metric: "-"')
+        .replace("tolerance: 0.01", "tolerance: -1")
     )
-    assert errs == ["評価一式 v9 が bench/suites/ にない"]
+    assert validate(read_doc(_write(root, "E0001-lr", meta)), root) == [
+        "評価データ v9 が bench/data/ にない",
+        "metric に、判定に使う指標の名前を書く",
+        "tolerance は 0 以上の数 (-1)",
+    ]
+    infra = meta.replace("kind: model", "kind: infra").replace("question: Q1", 'question: "-"')
+    assert validate(read_doc(_write(root, "E0001-lr", infra)), root) == []
+
+
+def test_old_rules_version_is_kept_but_future_one_is_rejected(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    path = _write(root, "E0001-lr", META)
+    (root / "docs" / "rules" / "VERSION").write_text("9\n")
+    assert validate(read_doc(path), root) == []
+    (root / "docs" / "rules" / "VERSION").write_text("0\n")
+    assert validate(read_doc(path), root) == ["rules_version (1) が不正 (今の版は 0)"]
+
+
+@pytest.mark.parametrize(("n_lines", "is_ok"), [(10, True), (11, False)])
+def test_summary_length_is_limited(tmp_path: Path, n_lines: int, is_ok: bool) -> None:
+    root = _repo(tmp_path)
+    old = "学習率を 2 倍にして、同じ性能に速く着くかを見る。CPU で数分。"
+    body = GOOD_BODY.replace(old, "\n\n".join(["行"] * n_lines))
+    errs = validate(read_doc(_write(root, "E0001-lr", META, body)), root)
+    assert errs == ([] if is_ok else ["「要約」は 10 行まで (今は 11 行)"])
+
+
+def test_planned_ruler_and_baseline_variant(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    p = read_doc(_write(root, "E0001-lr", META.replace("baseline: b", "baseline: a/b/base.toml")))
+    assert planned_ruler(p) == {"metric": "squared_error", "tolerance": 0.01}
+    assert baseline_variant(p) == "base"
+    p.meta["metric"] = "-"
+    assert planned_ruler(p) is None
 
 
 def test_validate_needs_variant_configs_and_judgement_records(tmp_path: Path) -> None:

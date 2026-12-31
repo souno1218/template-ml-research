@@ -1,10 +1,13 @@
-"""施策の学習済みモデルを GitHub Releases (タグ models/Exxxx) に保管し、artifacts.toml に記録する。
+"""施策の学習済みモデルと大きな記録を、GitHub Releases (タグ models/Exxxx) に保管する。
+
+場所と sha256 は artifacts.toml に記録する。
 
 collect.py で results/ に写した run (= 各案・各 seed の最新) が対象。保管するファイルは、
 その run の設定の [run] publish (既定 ["model.pt"]) に書いた名前。
 評価だけの run (学習済みのモデルを読んで評価するジョブ) は、
 metrics.json の "model" に評価したモデルのパス (リポジトリの根から) を書いておけば、
 それを model.pt として保管する。
+1 件ごとの記録が大きくて results/ に写していない run は、その記録も保管する。
 
   uv run scripts/publish.py E0001            # gh が要る (gh auth login 済み)
   uv run scripts/publish.py E0001 --dry-run  # 何を上げるかだけ表示
@@ -25,8 +28,9 @@ from typing import Any
 import tomli_w
 
 from project_name.lab import gitstate
+from project_name.lab.data import sha256
 from project_name.lab.proposals import exp_dir, find
-from project_name.lab.suite import sha256
+from project_name.lab.samples import find_samples
 
 DEFAULT_PUBLISH = ["model.pt"]
 
@@ -58,6 +62,9 @@ def main() -> int:
         with open(meta_path.parent / "config.toml", "rb") as f:
             names = tomllib.load(f).get("run", {}).get("publish", DEFAULT_PUBLISH)
         run_dir = root / args.runs_dir / meta["run_id"]
+        samples = find_samples(run_dir)
+        if samples is not None and find_samples(meta_path.parent) is None:
+            names = [*names, samples.name]
         for name in names:
             src = run_dir / name
             if name == "model.pt" and not src.exists():

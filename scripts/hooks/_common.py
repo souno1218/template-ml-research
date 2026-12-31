@@ -14,6 +14,9 @@ from typing import Any
 
 
 def read_input() -> dict[str, Any]:
+    """hook の入力。端末から手で動かしたときは空。"""
+    if sys.stdin.isatty():
+        return {}
     try:
         return json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):

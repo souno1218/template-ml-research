@@ -1,7 +1,8 @@
 """施策の run の結果を experiments/Exxxx-*/results/ に写し、summary.md を作る。
 
-(案, seed) ごとに、終わった run のうち最も新しいものを使う。モデルのファイルは写さない
-(publish.py で GitHub Releases に保管する)。
+(案, seed) ごとに、終わった run のうち最も新しいものを使う。モデルのファイルと、
+大きな 1 件ごとの記録は写さない (publish.py で GitHub Releases に保管する)。
+封印した分割を開けた run があれば、bench/holdout-log.md に書き足す。
 
   uv run scripts/collect.py E0001
 """
@@ -9,20 +10,34 @@
 from __future__ import annotations
 
 import argparse
-import json
 import shutil
 import sys
 from pathlib import Path
 
+from project_name.eval.metrics import Metric, get_metric
 from project_name.lab import gitstate
-from project_name.lab.proposals import exp_dir, find
+from project_name.lab.card import format_interval
+from project_name.lab.proposals import exp_dir, find, planned_ruler
+from project_name.lab.results import Result, load_results, plugin_dirs
+from project_name.lab.ruler import load_ruler
 from project_name.lab.runs import find_runs, latest_by_variant_seed
-from project_name.lab.stats import bootstrap_rate
+from project_name.lab.samples import FILES, find_samples
+from project_name.lab.stats import metric_interval
 
-COPY_FILES = ("meta.json", "config.toml", "metrics.json", "per_sample.jsonl")
+COPY_FILES = ("meta.json", "config.toml", "metrics.json")
+MAX_SAMPLES_BYTES = 5_000_000  # これを超える 1 件ごとの記録は git に入れない
 
-# 表で先に並べる指標 (あるものだけ、この順)。残りの数値の指標は名前順に後ろへ並べる
+# 表で先に並べる metrics.json の項目 (あるものだけ、この順)。残りの数値は名前順に後ろへ並べる
 KEY_METRICS: tuple[str, ...] = ()
+
+HOLDOUT_LOG_HEAD = """# 封印した分割を開けた記録
+
+`uv run scripts/collect.py` が書き足す (手で編集しない)。
+開けた回数も、結果と一緒に報告する (docs/rules/evaluation.md)。
+
+| 日時 | run | commit | 状態 | 分割 | 理由 |
+|---|---|---|---|---|---|
+"""
 
 
 def main() -> int:
@@ -34,8 +49,11 @@ def main() -> int:
     args = ap.parse_args()
 
     root = gitstate.repo_root()
-    results = exp_dir(root, find(root, args.experiment)) / "results"
-    runs = latest_by_variant_seed(find_runs(root / args.runs_dir, args.experiment))
+    runs_dir = root / args.runs_dir
+    proposal = find(root, args.experiment)
+    results = exp_dir(root, proposal) / "results"
+    log_holdout(root, runs_dir, args.experiment)
+    runs = latest_by_variant_seed(find_runs(runs_dir, args.experiment))
     if not runs:
         print(f"{args.experiment} の終わった run が {args.runs_dir}/ にない", file=sys.stderr)
         return 1
@@ -46,49 +64,66 @@ def main() -> int:
         for name in COPY_FILES:
             if (r.dir / name).exists():
                 shutil.copy2(r.dir / name, dest / name)
+        copy_samples(r.dir, dest, args.experiment)
         print(f"写した: {variant} seed {seed} ← {r.run_id}")
 
     # 集計は results/ にあるもの全部から作る (別のマシンで写して push された結果も含める)
-    rows = collected_rows(results)
-    (results / "summary.md").write_text(summary(args.experiment, rows))
+    rows = load_results(results, runs_dir)
+    metrics = summary_metrics(root, planned_ruler(proposal), rows)
+    (results / "summary.md").write_text(summary(args.experiment, rows, metrics))
     print(f"書いた: {(results / 'summary.md').relative_to(root)}")
     return 0
 
 
-def collected_rows(results: Path) -> list:
-    """results/<案>/s<seed>/ を全部読む。戻り: (案, seed, meta, metrics, ok) の列"""
-    rows = []
-    for d in sorted(results.glob("*/s*")):
-        if (
-            not d.name[1:].isdigit()
-            or not (d / "meta.json").exists()
-            or not (d / "metrics.json").exists()
-        ):
-            continue
-        meta = json.loads((d / "meta.json").read_text())
-        metrics = json.loads((d / "metrics.json").read_text())
-        rows.append(
-            (d.parent.name, int(d.name[1:]), meta, metrics, _ok_flags(d / "per_sample.jsonl"))
+def copy_samples(run_dir: Path, dest: Path, exp_id: str) -> None:
+    """1 件ごとの記録を写す。前に写したものは、形式が違っても残さない。"""
+    for name in FILES:
+        (dest / name).unlink(missing_ok=True)
+    src = find_samples(run_dir)
+    if src is None:
+        return
+    if src.stat().st_size > MAX_SAMPLES_BYTES:
+        print(
+            f"  {src.name} は {src.stat().st_size:,} B あるので写さない。"
+            f"uv run scripts/publish.py {exp_id} で保管する"
         )
-    return sorted(rows, key=lambda row: (row[0], row[1]))
+        return
+    shutil.copy2(src, dest / src.name)
 
 
-def _ok_flags(path: Path) -> list[bool] | None:
-    if not path.exists():
-        return None
-    flags = []
-    for line in path.read_text().splitlines():
-        rec = json.loads(line)
-        if "ok" not in rec:
-            return None
-        flags.append(bool(rec["ok"]))
-    return flags
+def log_holdout(root: Path, runs_dir: Path, exp_id: str) -> None:
+    """封印した分割を開けた run を、失敗したものも含めて記録する。"""
+    path = root / "bench" / "holdout-log.md"
+    text = path.read_text() if path.exists() else HOLDOUT_LOG_HEAD
+    added = ""
+    for r in find_runs(runs_dir, exp_id, finished_only=False):
+        if not r.meta.get("holdout") or r.run_id in text:
+            continue
+        data = r.meta.get("data") or {}
+        reason = str(r.meta["holdout"]).replace("|", "\\|").replace("\n", " ")
+        added += (
+            f"| {r.meta['started']} | {r.run_id} | {r.meta['commit'][:7]} | {r.meta['status']} | "
+            f"{data.get('version')}/{data.get('split')} | {reason} |\n"
+        )
+    if added:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text + added)
+        print(f"書いた: {path.relative_to(root)} (封印した分割を開けた記録)")
 
 
-def summary(exp_id: str, rows: list) -> str:
-    present = {k for *_, m, _ in rows for k, v in m.items() if isinstance(v, int | float)}
+def summary_metrics(root: Path, planned: dict | None, rows: list[Result]) -> list[Metric]:
+    """表に区間つきで出す指標: 施策の物差しと、一緒に見る指標。"""
+    ruler = load_ruler(root)
+    names = [planned["metric"]] if planned else []
+    names += [m for m in (ruler.watch if ruler else ()) if m not in names]
+    return [get_metric(n, plugin_dirs(root, rows)) for n in names]
+
+
+def summary(exp_id: str, rows: list[Result], metrics: list[Metric]) -> str:
+    present = {k for r in rows for k, v in r.metrics.items() if isinstance(v, int | float)}
     keys = [k for k in KEY_METRICS if k in present] + sorted(present - set(KEY_METRICS))
-    head = ["案", "seed", "run_id", "commit", "マシン", "評価一式", "ok の割合 (95% 区間)", *keys]
+    head = ["案", "seed", "run_id", "commit", "マシン", "評価データ"]
+    head += [f"{m.name} (95% 区間)" for m in metrics] + keys
     lines = [
         f"# {exp_id} の結果の集計",
         "",
@@ -97,21 +132,27 @@ def summary(exp_id: str, rows: list) -> str:
         "| " + " | ".join(head) + " |",
         "|" + "---|" * len(head),
     ]
-    for variant, seed, meta, metrics, ok in rows:
-        if ok:
-            rate, lo, hi = bootstrap_rate(ok)
-            s = f"{rate:.1%} ({lo:.1%}–{hi:.1%})"
-        else:
-            s = "—"
-        suite = meta.get("suite") or {}
-        suite_s = f"{suite['version']} ({suite['sha256'][:8]})" if suite else "—"
-        vals = [_fmt(metrics.get(k)) for k in keys]
-        lines.append(
-            f"| {variant} | {seed} | {meta['run_id']} | {meta['commit'][:7]} | "
-            f"{meta.get('machine', '')} | "
-            f"{suite_s} | {s} | " + " | ".join(vals) + " |"
-        )
+    for r in rows:
+        data = r.meta.get("data") or {}
+        cells = [
+            r.variant,
+            str(r.seed),
+            r.meta["run_id"],
+            r.meta["commit"][:7],
+            r.meta.get("machine", ""),
+            f"{data['version']}/{data['split']} ({data['sha256'][:8]})" if data else "—",
+            *_metric_cells(r, metrics),
+            *(_fmt(r.metrics.get(k)) for k in keys),
+        ]
+        lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
+
+
+def _metric_cells(r: Result, metrics: list[Metric]) -> list[str]:
+    samples = r.samples()
+    if samples is None:
+        return ["—"] * len(metrics)
+    return [format_interval(metric_interval(m, {r.seed: samples})) for m in metrics]
 
 
 def _fmt(v: object) -> str:

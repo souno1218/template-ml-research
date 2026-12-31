@@ -26,6 +26,7 @@ def main() -> int:
     ap.add_argument("sweep", help="experiments/Exxxx-*/sweep.toml")
     ap.add_argument("--parallel", type=int, help="sweep.toml の parallel を上書きする")
     ap.add_argument("--dev", action="store_true", help="動作確認 (run.py --dev で回す)")
+    ap.add_argument("--open-holdout", metavar="理由", help="封印した分割で測る (人間の了承が要る)")
     ap.add_argument("--runs-dir", default="runs")
     args = ap.parse_args()
 
@@ -91,6 +92,8 @@ def main() -> int:
                 "--runs-dir",
                 args.runs_dir,
             ] + (["--dev"] if args.dev else [])
+            if args.open_holdout is not None:
+                cmd += ["--open-holdout", args.open_holdout]
             with open(out, "w") as fh:  # 子プロセスが複製を持つので、親側はすぐ閉じてよい
                 p = subprocess.Popen(cmd, cwd=root, stdout=fh, stderr=subprocess.STDOUT)
             running.append((v, s, p, out))

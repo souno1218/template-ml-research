@@ -8,10 +8,10 @@
 | type | 置き場所 | 内容 |
 |---|---|---|
 | Proposal | `.okf/proposals/` | 施策の提案と状態。人間が承認する |
-| Experiment | `.okf/experiments/` | 実験の結果・予測との比較・考察・判定の案 |
+| Experiment | `.okf/experiments/` | 実験の結果・予測との比較・考察・人間に選んでもらう材料 |
 | Decision | `.okf/decisions/` | 採用・不採用などの判断と理由 |
 | Question | `.okf/questions/` | 研究の問い。施策は 1 つの問いに答えるために立てる |
-| Status | `.okf/status.md` | 今どこにいるか (段階、基準線、進行中、実行中、次の候補) |
+| Status | `.okf/status.md` | 今どこにいるか (段階、基準線、実行中、次の候補) |
 | Architecture | `.okf/architecture/` | 構成・設計・モデル構造・評価の設計・マシンの記録 |
 | Reference | `.okf/references/` | 外部資料・論文・仕様の参照メモ |
 
@@ -28,7 +28,7 @@
 - バンドルの中を指すパス系フィールド (`resource` など) は先頭 `/` で書く。本文のリンクはファイルからの相対パスで書く。
 - 置き換えた Decision は `status: deprecated` にし、`superseded_by` に後継を書く。
 - 各ディレクトリの `index.md` は `uv run scripts/index.py` が作る (手で編集しない)。`.okf/index.md` と `.okf/log.md` は手で書く。
-- 変更したら `.okf/log.md` (日付の新しい順) に 1 行足す。
+- `.okf/log.md` (日付の新しい順) には、判定と方針の変更だけを 1 行ずつ足す。
 - 終わる前に `uv run python tools/okf/validate.py .okf --strict` を実行し、エラーと警告を直す。
 
 ## 人間の承認
