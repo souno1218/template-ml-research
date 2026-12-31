@@ -6,13 +6,13 @@
 src/project_name/
   registry.py   差し込み口 (名前 → 実装)
   jobs.py       ジョブ (scripts/run.py が設定の [run] job で選ぶ)。example は仕組みの確認用
-  eval/         評価コード。施策のコードから分けて置く
-  lab/          研究の道具 (Proposal の検査と索引、実行の記録、git の確認、評価一式の照合、集計)
+  eval/         指標 (metrics.py)。施策のコードから分けて置く
+  lab/          研究の道具 (Proposal の検査と索引、実行の記録、git の確認、評価データの照合、比較)
   utils.py      デバイス選択と seed 固定
-scripts/        実行の入口 (run、sweep、launch、collect、publish、fetch、new_experiment、index、progress)
+scripts/        実行の入口 (run、sweep、launch、collect、compare、rescore、publish、fetch、new_experiment、renumber、index、progress)
 scripts/hooks/  Claude Code の hooks (.claude/settings.json から呼ぶ)
 configs/        基準線などの共通の設定
-bench/suites/   評価一式 (版ごと)
+bench/          評価データ (版ごと) と物差し (ruler.toml)
 experiments/    施策ごとの設定・試作・集計 (_template はテンプレート)
 ```
 
@@ -28,13 +28,12 @@ from project_name.registry import register
 class MLP(nn.Module): ...
 ```
 
-- 決まっている種類は `registry.KINDS`。種類を足すときは `infra` の施策にする。
+- 決まっている種類は `registry.KINDS`。種類や差し込み口を足すのは、PR だけでよい。
 - 施策の試作は `experiments/Exxxx-*/code/` に置き、同じ `register` で登録する。設定ファイルの `[run] plugins` にそのディレクトリを書くと、実行時に読み込まれる。**試作のために `src/project_name/` を書き換えない。**
-- 本体の部品が、試作のための差し込み口を持っていないときは、先に差し込み口を足す `infra` の施策を立てる。
 
 ## ジョブ
 
-`job(cfg: dict, run_dir: Path, seed: int) -> None`。`metrics.json` を必ず書く。評価をするジョブは `per_sample.jsonl` も書く。
+`job(cfg: dict, run_dir: Path, seed: int) -> None`。`metrics.json` を必ず書く。評価をするジョブは `lab.samples.write_samples` で 1 件ごとの記録も書く。
 長いジョブは `lab.progress.ProgressWriter` で進み具合を書く。
 
 ## 検査

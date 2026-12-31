@@ -14,8 +14,8 @@ import tomllib
 from pathlib import Path
 
 from project_name.lab import gitstate
+from project_name.lab.data import sha256
 from project_name.lab.proposals import exp_dir, find
-from project_name.lab.suite import sha256
 
 
 def main() -> int:

@@ -4,11 +4,15 @@ push 済みの commit からしか実行しない (docs/rules/running.md)。動�
 
   uv run scripts/run.py --config experiments/E0001-larger-lr/configs/baseline.toml \
       --experiment E0001 --variant baseline --seed 0
+
+封印した分割 (data.toml の role = "holdout") で測るときだけ、人間の了承を得て
+--open-holdout "<理由>" を付ける。
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import json
 import sys
@@ -18,9 +22,9 @@ from pathlib import Path
 from project_name import registry
 from project_name.lab import gitstate
 from project_name.lab.config import dump_config, load_config
-from project_name.lab.proposals import rules_version
+from project_name.lab.data import load_data, open_holdout
+from project_name.lab.proposals import list_proposals, planned_ruler, rules_version
 from project_name.lab.runs import environment, find_runs, make_run_id
-from project_name.lab.suite import load_suite
 
 
 class Tee:
@@ -52,8 +56,12 @@ def main() -> int:
         action="store_true",
         help="動作確認。git の確認を飛ばし、runs/dev/ に書く (集計されない)",
     )
+    ap.add_argument("--open-holdout", metavar="理由", help="封印した分割で測る (人間の了承が要る)")
     ap.add_argument("--runs-dir", default="runs")
     args = ap.parse_args()
+    if args.open_holdout is not None and (args.dev or not args.open_holdout.strip()):
+        print("--open-holdout には理由を書く。動作確認 (--dev) では使えない", file=sys.stderr)
+        return 2
 
     root = gitstate.repo_root()
     st = gitstate.state(root)
@@ -74,13 +82,23 @@ def main() -> int:
     registry.load_plugins(root / p for p in run_cfg.get("plugins", []))
     job = registry.get("job", run_cfg["job"])
 
-    # 評価一式を使う設定なら、照合してから版とハッシュを記録する (変えていない評価で測った証拠)
-    suite_info = None
-    suite_version = cfg.get("eval", {}).get("suite")
-    if suite_version:
-        suite = load_suite(suite_version, root)
-        suite.verify()
-        suite_info = {"version": suite.version, "sha256": suite.fingerprint()}
+    # 評価データを使う設定なら、照合してから版とハッシュを記録する (変えていないデータで測った証拠)
+    data_info = None
+    eval_cfg = cfg.get("eval", {})
+    if eval_cfg.get("data"):
+        data = load_data(eval_cfg["data"], root)
+        data.verify()
+        split = eval_cfg["split"]
+        if data.is_holdout(split) and args.open_holdout is None:
+            print(
+                f"実行しません: 分割 {split} は封印されている。人間の了承を得て "
+                '--open-holdout "<理由>" を付ける (docs/rules/evaluation.md)',
+                file=sys.stderr,
+            )
+            return 2
+        data_info = {"version": data.version, "split": split, "sha256": data.fingerprint()}
+    # 計算の前に決めた物差しを残す。後で変えたら、比較の 1 枚に「探索」と出る
+    ruler = next((planned_ruler(p) for p in list_proposals(root) if p.id == args.experiment), None)
 
     # 同じ施策・案・seed・commit で終わっていない run があれば、その続きから再開する
     resumed = None
@@ -112,7 +130,9 @@ def main() -> int:
         "branch": st.branch,
         "dirty": st.dirty,
         "rules_version": rules_version(root),
-        "suite": suite_info,
+        "data": data_info,
+        "ruler": ruler,
+        "holdout": args.open_holdout,
         **environment(),
         "started": dt.datetime.now().isoformat(timespec="seconds"),
         "status": "running",
@@ -131,7 +151,8 @@ def main() -> int:
         sys.stdout, sys.stderr = Tee(out, log), Tee(err, log)
         try:
             print(f"run {run_id}  commit {st.short}  job {run_cfg['job']}")
-            job(cfg, run_dir, args.seed)
+            with contextlib.nullcontext() if args.open_holdout is None else open_holdout():
+                job(cfg, run_dir, args.seed)
             if (run_dir / "metrics.json").exists():
                 meta["status"] = "ok"
             else:

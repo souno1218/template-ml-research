@@ -26,3 +26,5 @@ wandb/
 *.ckpt
 *.safetensors
 data/
+# 評価データは版ごとに管理する (docs/rules/evaluation.md)
+!/bench/data/

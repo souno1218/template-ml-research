@@ -19,11 +19,10 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-# 種類を足すときは infra の施策にする (docs/rules/code.md)
 KINDS = ("job", "model", "data", "objective", "metric")
 
 # 本体の部品を登録するモジュール。get の前に読み込む。部品のモジュールを足したらここにも書く
-BUILTIN_MODULES = ("project_name.jobs",)
+BUILTIN_MODULES = ("project_name.jobs", "project_name.eval.metrics")
 
 _REGISTRY: dict[str, dict[str, Any]] = {k: {} for k in KINDS}
 

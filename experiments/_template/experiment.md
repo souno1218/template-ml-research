@@ -8,24 +8,22 @@ sources:
   - id: summary
     resource: ../../experiments/{{stem}}/results/summary.md
     title: "{{id}} の結果の集計 (scripts/collect.py)"
+  - id: card
+    resource: ../../experiments/{{stem}}/results/card.md
+    title: "{{id}} の比較の 1 枚 (scripts/compare.py)"
 ---
 
 # 対応する提案
 
 [Proposal](../proposals/{{stem}}.md)
 
-# 実行情報
-
-各 run の commit・seed・マシン・ライブラリの版・評価一式のハッシュは、`experiments/{{stem}}/results/<案>/s<seed>/meta.json`
-にある (`scripts/run.py` が記録し、`scripts/collect.py` が写す)。dev の run と dirty な run は採用の根拠にしない。
-
 # 結果
 
-<集計の表から、判定に使う数字だけを、95% 区間つきで写す。>[^summary]
+<比較の 1 枚から、判定に使う数字だけを 95% 区間つきで写す。>[^card][^summary]
 
-| 案 | 指標 | 値 (95% 区間) |
-|---|---|---|
-| <案> | <指標> | <値> |
+| 案 | 判定 | 差 (95% 区間) | 重さ |
+|---|---|---|---|
+| <案> | <上回る / ほぼ同じ / 劣る / まだ分からない> | <値> | <軽い / 同じ / 重い> |
 
 # 予測との比較
 
@@ -33,10 +31,15 @@ sources:
 
 # 考察
 
-<結果から言えること。言えないこと。次にやること。>
+<結果から言えること。言えないこと。>
 
-# 判定の案
+# 人間に選んでもらうこと
 
-<案ごとに 採用 / 不採用 / 保留 と理由。人間が PR をマージした時点で確定し、Decision に写す。>
+<案ごとに書く。人間が選んだら、選んだものと理由を Decision に写す。>
+
+| 案 | 減った部品 | 増えた部品 | AI のおすすめ | 理由 | 分かっていないこと |
+|---|---|---|---|---|---|
+| <案> | <> | <> | <採用 / 仮採用 / 計算を足す / 不採用 / 保留> | <> | <> |
 
 [^summary]: {{id}} の結果の集計
+[^card]: {{id}} の比較の 1 枚

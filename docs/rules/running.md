@@ -8,7 +8,7 @@
 - `run.py` は次のときに実行を拒否する:
   - 作業ツリーに未コミットの変更がある
   - HEAD が、追跡している `origin` のブランチと一致しない (push していない、または pull していない)
-  - 設定に評価一式 (`[eval] suite`) があり、その評価データが `suite.toml` のハッシュと合わない
+  - 設定に評価データ (`[eval] data` と `split`) があり、`data.toml` のハッシュと合わない、または封印した分割を印なしで使っている
 - 例外は `--dev`。動作確認用で、`runs/dev/` に書かれ、`collect.py` は集計しない。
 
 ## 2. 実行の記録
@@ -18,14 +18,15 @@
 | ファイル | 中身 |
 |---|---|
 | `config.toml` | 継承を展開した設定 |
-| `meta.json` | run_id、施策、案、seed、commit、ブランチ、dirty、ルールの版、評価一式の版とハッシュ、マシン名、OS、Python とライブラリの版、デバイス、開始・終了の時刻、終了の状態 |
+| `meta.json` | run_id、施策、案、seed、commit、ブランチ、dirty、ルールの版、評価データの版とハッシュ、計算の前に決めた物差し、マシン名、OS、Python とライブラリの版、デバイス、開始・終了の時刻、終了の状態 |
 | `log.txt` | 標準出力と標準エラー |
-| `metrics.json` | 集計の指標 (ジョブが書く) |
-| `per_sample.jsonl` | サンプルごとの出力 (評価をするジョブが書く) |
+| `metrics.json` | 学習の数字と、重さ `cost` (ジョブが書く) |
+| `per_sample.jsonl` / `.npz` | 1 件ごとの正解とモデルの出力 (評価をするジョブが書く。`evaluation.md` 2 節) |
 | `progress.json` | 進み具合 (ジョブが一定の間隔で書く。`scripts/progress.py` が読む) |
 
 run_id は `<日付時刻>-<施策ID>-<案>-s<seed>` (例: `20261116-213000-E0001-baseline-s0`)。
 `runs/` は git の管理外。施策の結果は `scripts/collect.py Exxxx` で `experiments/Exxxx-*/results/` に写して commit する。
+5 MB を超える 1 件ごとの記録は git に入れず、モデルと同じく `publish.py` で保管する。
 同じ施策・案・seed・commit で終わっていない run があれば、`run.py` はその続きから再開する (ジョブが再開に対応していれば)。
 
 ## 3. マシンごとの流れ
@@ -55,23 +56,11 @@ cd ~/<repo> && git fetch -q origin && git switch -q exp/E0001-larger-lr && git p
 
 - `scripts/launch.py` は commit を照合し、pueue のタスクとして登録して、すぐに戻る。
   タスクは `sweep.py` → `collect.py` → (`--publish` を付けたら) `publish.py` → 結果の commit と push を順に行う。失敗したらそこで止まり、push しない。
-- 見る・止める:
-
-  | したいこと | コマンド |
-  |---|---|
-  | 一覧 | `pueue status` |
-  | ログを追う (Ctrl-C で見るのをやめても計算は続く) | `pueue follow <タスク番号>` |
-  | 終わったタスクのログ | `pueue log <タスク番号>` |
-  | 止める | `pueue kill <タスク番号>` |
-  | 進み具合 (ステップ数、止まっていないか) | `uv run scripts/progress.py E0001 --watch 60` |
-
+- 様子の見方と止め方は、登録したときに `launch.py` が表示する。
 - 同じ 1 行をもう一度貼ると、終わっていない (案, seed) だけを続きから回す。
 - マシンがスリープすると止まるので、長い計算の間はスリープしない設定にする。
-- pueue の入れ方 (マシンごとに 1 回): Mac は `brew install pueue`。Linux / WSL はパッケージにあれば `sudo apt install pueue`、
-  なければ `cargo install --locked pueue` か [Releases](https://github.com/Nukesor/pueue/releases) のバイナリを PATH に置く。
-  デーモンは `pueued -d` で起動する (`launch.py` も起動を試みる)。入れたら `.okf/architecture/machines.md` に書く。
+- pueue がなければ、`launch.py` が入れ方を表示して止まる。入れたら `.okf/architecture/machines.md` に書く。
 - pueue を入れられないマシンでは、末尾に `--detach` を付けると、端末から切り離したプロセスで回す (ログは `runs/_launch/*.log`)。
-- tmux は使わない (コピペしにくく、操作を覚える必要があるため)。
 
 ## 4. 学習済みモデルの保管
 
@@ -82,7 +71,7 @@ cd ~/<repo> && git fetch -q origin && git switch -q exp/E0001-larger-lr && git p
 
 ## 5. 環境と決定性
 
-- パッケージ管理は uv。Python は `.python-version` の版。PyTorch の版を上げるときは `infra` の施策にする。
+- パッケージ管理は uv。Python は `.python-version` の版。PyTorch の版を上げるときは、基準線を測り直す施策にする。
 - 計算デバイスは cuda → mps → cpu の順に、使えるものを自動で選べる (`[run] device = "auto"`)。
 - seed は引数で受け取り、`set_seed(seed, deterministic=True)` で決定的な実装を頼む。決定的な実装のない演算は警告が出る。
   同じ seed で結果が揺れるなら、その演算と対処を `.okf/architecture/machines.md` か Decision に書く。

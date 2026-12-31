@@ -11,17 +11,18 @@
 from __future__ import annotations
 
 import re
-import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from project_name.lab.branches import ACTIVE_STATES, list_branch_proposals
+
 KINDS = ("model", "bench", "infra")
-STATES = ("proposed", "approved", "running", "adopted", "rejected", "parked")
-ACTIVE = ("proposed", "approved", "running")  # 進行中。今のルールの版で進める
-JUDGED = ("adopted", "rejected", "parked")
+# provisional は仮採用: 小さい規模での新しい基準線 (docs/rules/lifecycle.md)
+JUDGED = ("provisional", "adopted", "rejected", "parked")
+STATES = (*ACTIVE_STATES, *JUDGED)
 TIERS = ("smoke", "screen", "confirm")
 REQUIRED_FIELDS = (
     "type",
@@ -33,12 +34,15 @@ REQUIRED_FIELDS = (
     "question",
     "branch",
     "rules_version",
-    "suite",
+    "data",
+    "metric",
+    "tolerance",
     "baseline",
     "variants",
     "tier",
 )
-REQUIRED_SECTIONS = ("問いと仮説", "変えること", "予測", "合格の基準", "予算")
+REQUIRED_SECTIONS = ("要約", "問いと仮説", "変えること", "予測", "判断の目安", "予算")
+MAX_SUMMARY_LINES = 10  # 要約は、スマートフォンの 1 画面で読める長さにする
 STEM_RE = re.compile(r"^(E\d{4})-[a-z0-9][a-z0-9-]*$")
 QUESTION_RE = re.compile(r"^Q\d+$")
 
@@ -118,6 +122,19 @@ def find(root: Path, exp_id: str) -> Doc:
     return hits[0]
 
 
+def baseline_variant(proposal: Doc) -> str:
+    """基準線の案の名前 (frontmatter の baseline の設定ファイルの名前)。"""
+    return Path(str(proposal.meta.get("baseline", ""))).stem
+
+
+def planned_ruler(proposal: Doc) -> dict[str, Any] | None:
+    """計算の前に決めた物差し (run の記録に残す)。測らない施策なら None。"""
+    metric, tolerance = proposal.meta.get("metric"), proposal.meta.get("tolerance")
+    if metric in (None, "-") or not isinstance(tolerance, int | float):
+        return None
+    return {"metric": metric, "tolerance": float(tolerance)}
+
+
 def exp_dir(root: Path, proposal: Doc) -> Path:
     """施策の設定・試作・集計を置くディレクトリ。"""
     return root / "experiments" / proposal.stem
@@ -130,27 +147,10 @@ def proposal_for_branch(root: Path, branch: str) -> Doc | None:
     return None
 
 
-def branch_ids(root: Path) -> list[int]:
-    """手元と origin の exp/Exxxx-* ブランチの番号 (別のブランチにしかない施策の番号も拾うため)。"""
-    refs = ["refs/heads/exp/", "refs/remotes/origin/exp/"]
-    out = subprocess.run(
-        ["git", "for-each-ref", "--format=%(refname:short)", *refs],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return [
-        int(m.group(1)) for line in out.stdout.split() if (m := re.search(r"exp/E(\d{4})-", line))
-    ]
-
-
 def next_id(root: Path) -> str:
-    """次の施策の番号。
-
-    このブランチの Proposal と、手元・origin の施策のブランチの番号の最大 + 1。
-    """
-    ids = [int(p.stem[1:5]) for p in list_proposals(root)] + branch_ids(root)
+    """次の施策の番号: 手元と、すべてのブランチにある施策の番号の最大 + 1。"""
+    ids = [int(p.stem[1:5]) for p in list_proposals(root)]
+    ids += [p.number for p in list_branch_proposals(root)]
     return f"E{(max(ids) + 1 if ids else 1):04d}"
 
 
@@ -170,7 +170,7 @@ def validate(p: Doc, root: Path) -> list[str]:
         *_check_fields(meta, p.stem),
         *_check_rules_version(meta, rules_version(root)),
         *_check_question(meta, root),
-        *_check_suite(meta, root),
+        *_check_yardstick(meta, root),
         *_check_status(meta),
         *_check_sections(p.body),
         *_check_files(p, root),
@@ -185,8 +185,8 @@ def _check_fields(meta: dict[str, Any], stem: str) -> list[str]:
     m = STEM_RE.match(stem)
     if m is None or m.group(1) != meta["id"]:
         errs.append(f"id ({meta['id']}) がファイル名 ({stem}) と合わない")
-    if meta["branch"] != f"exp/{stem}":
-        errs.append(f"branch は exp/{stem} のはず ({meta['branch']})")
+    if meta["branch"] in ("main", "master"):
+        errs.append("branch に main を書かない (施策は自分のブランチで進める)")
     errs += [
         f"{key} は {allowed} のどれか ({meta[key]})"
         for key, allowed in (("kind", KINDS), ("state", STATES), ("tier", TIERS))
@@ -197,12 +197,19 @@ def _check_fields(meta: dict[str, Any], stem: str) -> list[str]:
     return errs
 
 
-def _check_suite(meta: dict[str, Any], root: Path) -> list[str]:
+def _check_yardstick(meta: dict[str, Any], root: Path) -> list[str]:
+    """何で測り、どこまでの悪化を許すかが、計算の前に決まっているか。infra は測らない。"""
     if meta["kind"] == "infra":
         return []
-    if (root / "bench" / "suites" / str(meta["suite"]) / "suite.toml").exists():
-        return []
-    return [f"評価一式 {meta['suite']} が bench/suites/ にない"]
+    errs = []
+    if not (root / "bench" / "data" / str(meta["data"]) / "data.toml").exists():
+        errs.append(f"評価データ {meta['data']} が bench/data/ にない")
+    if str(meta["metric"]) == "-":
+        errs.append("metric に、判定に使う指標の名前を書く")
+    tolerance = meta["tolerance"]
+    if not isinstance(tolerance, int | float) or isinstance(tolerance, bool) or tolerance < 0:
+        errs.append(f"tolerance は 0 以上の数 ({tolerance})")
+    return errs
 
 
 def _check_status(meta: dict[str, Any]) -> list[str]:
@@ -220,6 +227,9 @@ def _check_sections(body: str) -> list[str]:
             errs.append(f"見出し「# {sec}」がない")
         elif is_placeholder(text):
             errs.append(f"「{sec}」が空 (テンプレートの説明のまま)")
+    n_lines = sum(1 for line in (section(body, "要約") or "").splitlines() if line.strip())
+    if n_lines > MAX_SUMMARY_LINES:
+        errs.append(f"「要約」は {MAX_SUMMARY_LINES} 行まで (今は {n_lines} 行)")
     return errs
 
 
@@ -243,14 +253,10 @@ def _check_files(p: Doc, root: Path) -> list[str]:
 
 
 def _check_rules_version(meta: dict[str, Any], current: int) -> list[str]:
+    """始めたときの版の記録。古い版で始めた施策は、その版のまま終えてよい。"""
     v = meta["rules_version"]
     if not isinstance(v, int) or v > current:
         return [f"rules_version ({v}) が不正 (今の版は {current})"]
-    if meta["state"] in ACTIVE and v != current:
-        return [
-            f"進行中の施策が古いルール v{v} で書かれている (今は v{current})。"
-            "ルールを読み直し、Proposal を見直してから rules_version を上げる"
-        ]
     return []
 
 
@@ -319,8 +325,7 @@ def _decision_summary(root: Path, stem: str) -> str:
 def _render_proposals(root: Path) -> str:
     props = list_proposals(root)
     head = (
-        "| ID | 題 | 種類 | 問い | 状態 | 段階 | 評価一式 | 判定 |\n"
-        "|---|---|---|---|---|---|---|---|"
+        "| ID | 題 | 種類 | 問い | 状態 | 段階 | 指標 | 判定 |\n|---|---|---|---|---|---|---|---|"
     )
     rows = []
     for p in props:
@@ -328,7 +333,7 @@ def _render_proposals(root: Path) -> str:
         rows.append(
             f"| [{p.id}]({p.path.name}) | {_cell(m.get('title'))} | {_cell(m.get('kind'))} | "
             f"{_cell(m.get('question'))} | {_cell(m.get('state'))} | {_cell(m.get('tier'))} | "
-            f"{_cell(m.get('suite'))} | {_decision_summary(root, p.stem)} |"
+            f"{_cell(m.get('metric'))} | {_decision_summary(root, p.stem)} |"
         )
     failed = [p for p in props if p.meta.get("state") in ("rejected", "parked")]
     lines = ["# Proposal", "", "施策の一覧。" + GENERATED_NOTE, "", head, *rows, ""]

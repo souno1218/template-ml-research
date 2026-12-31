@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: AI 駆動研究の汎用の枠組みを入れる
-description: execSR で育てた施策の流れ・評価の凍結・実行の強制・hooks を、PyTorch の研究に共通の枠組みとしてテンプレートに入れ、Question と Status の type を足す判断。
+description: 先の研究で育てた施策の流れ・評価の凍結・実行の強制・hooks を、PyTorch の研究に共通の枠組みとしてテンプレートに入れ、Question と Status の type を足す判断。
 tags: [process, framework]
 status: stable
 generated: { by: "claude/opus-5-5", at: "2026-11-22T18:30:00Z" }
@@ -9,9 +9,6 @@ sources:
   - id: survey
     resource: https://claude.ai/artifact/DBk4yn5uHRAZue36YwUU4S
     title: GitHub を活用した AI 駆動研究の工夫 (調査、2026-11-22)
-  - id: execsr
-    resource: https://github.com/souno1218/execSR
-    title: execSR (この枠組みを先に育てたリポジトリ)
   - id: reward-hacking
     resource: https://arxiv.org/html/2603.11337v1
     title: "RewardHackingAgents: Benchmarking Evaluation Integrity for LLM ML-Engineering Agents"
@@ -29,11 +26,11 @@ sources:
 # 判断
 
 PyTorch を使う機械学習の AI 駆動研究に共通する仕組みを、このテンプレートの標準にする。[^survey]
-仕組みの多くは execSR で先に育てたものを一般化した。[^execsr] 研究の中身 (問い、評価モード、部品の種類、数字) は各プロジェクトが書く。
+仕組みの多くは、先の研究で育てたものを一般化した。研究の中身 (問い、評価モード、部品の種類、数字) は各プロジェクトが書く。
 
 - **施策の流れ**: 提案 → 承認 → 実行 → 判定。1 施策 = 1 ブランチ = 1 PR。人間の承認は開始と判定の 2 か所。不採用・保留も記録を main に残す。
-- **事前登録**: Proposal に仮説・変えること・予測 (数字の範囲)・合格の基準 (後から緩めない)・予算を書く。[^lab-notebook]
-- **評価の凍結**: 評価一式を版で管理し、ハッシュをテストと実行の入口で照合し、run に版とハッシュを記録する。評価の変更は別の施策にする。
+- **事前登録**: Proposal に仮説・変えること・予測 (数字の範囲)・判断の目安・予算を書く。[^lab-notebook]
+- **評価データの凍結**: 評価データを版で管理し、ハッシュをテストと実行の入口で照合し、run に版とハッシュを記録する。指標と物差しの変え方は [別の Decision](rulers-and-human-choice.md) にある。
 - **実行の強制**: `scripts/run.py` が未コミット・未 push の commit での実行を拒否し、run ごとに設定・実行情報・ログ・指標・サンプルごとの出力を残す。
 - **機械による強制**: Claude Code の hooks で、評価とルールの編集、main への push、取り返しのつかない git の操作を止め、セッションの開始時に現在地を読ませる。CI と pre-commit でテストとルールの検査を回す。
 - **知識の形式**: OKF に揃え、type に Question (研究の問い) と Status (今どこにいるか) を足す。Proposal に施策の状態を持たせ、各ディレクトリの index.md は自動で作る。Proposal の索引に「試して採用しなかったこと」を出す。
@@ -52,7 +49,6 @@ PyTorch を使う機械学習の AI 駆動研究に共通する仕組みを、�
 - `tools/okf/templates/` の Proposal と Experiment の雛形は、`experiments/_template/` に移した。
 
 [^survey]: GitHub を活用した AI 駆動研究の工夫 (調査、2026-11-22)
-[^execsr]: execSR
 [^reward-hacking]: RewardHackingAgents
 [^instruction-bloat]: Agent instruction bloat
 [^decision-records]: Coding Agents Love Decision Records

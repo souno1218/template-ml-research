@@ -2,12 +2,12 @@
 
 施策の中で変えてはいけないファイルの編集を止める。
 
-- 使い始めた評価一式 (bench/suites/<版>/ で suite.toml が commit 済み) は、どの施策でも変えない。
-- 新しい評価一式 (bench/suites/ の新しい版) は、kind: bench の施策でだけ作る。
+- 使い始めた評価データ (bench/data/<版>/ で data.toml が commit 済み) は、いつでも変えない。
 - ルール (docs/rules/、CLAUDE.md、AGENTS.md) と hooks (.claude/、scripts/hooks/) は、
   kind: infra の施策でだけ変える。
 
-施策のブランチ (exp/...) でないときは、評価一式の凍結だけを守らせる。
+施策のブランチ (Proposal の branch に書かれたもの) でないときは、評価データの凍結だけを守らせる。
+新しい版の評価データ、指標、物差し (bench/ruler.toml) は止めない (人間の了承は文章のルールで守る)。
 """
 
 from __future__ import annotations
@@ -38,28 +38,21 @@ def main() -> int:
         return 0
 
     parts = rel.split("/")
-    if rel.startswith("bench/suites/") and len(parts) >= 4:
-        suite_toml = f"bench/suites/{parts[2]}/suite.toml"
-        if git(root, "ls-files", suite_toml):
-            block(
-                f"{rel} は使い始めた評価一式 {parts[2]} のファイル。版は変更しない。"
-                "評価を変えるときは kind: bench の施策で次の版を作る (docs/rules/evaluation.md)"
-            )
+    is_in_version = rel.startswith("bench/data/") and len(parts) > len(("bench", "data", "v1"))
+    if is_in_version and git(root, "ls-files", f"bench/data/{parts[2]}/data.toml"):
+        block(
+            f"{rel} は使い始めた評価データ {parts[2]} のファイル。版は変更しない。"
+            "データを足すときは次の版を作る (docs/rules/evaluation.md)"
+        )
 
     found = current_proposal(root)
     if found is None:
         return 0  # 施策のブランチでない
     kind = frontmatter_value(found[1], "kind")
-    if rel.startswith("bench/") and kind != "bench":
-        block(
-            f"{rel}: 評価は kind: bench の施策でだけ変える (今の施策は kind: {kind})。"
-            "1 つの施策の中で評価を変えない。"
-            "必要なら別の施策として提案する (docs/rules/evaluation.md)"
-        )
     if rel.startswith(RULE_PATHS) and kind != "infra":
         block(
             f"{rel}: ルールと hooks は kind: infra の施策でだけ変える (今の施策は kind: {kind})。"
-            "必要なら別の施策として提案する (docs/rules/ai.md)"
+            "別のブランチの PR で変える (docs/rules/lifecycle.md)"
         )
     return 0
 

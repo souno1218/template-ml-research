@@ -16,12 +16,16 @@ uv run pre-commit install
 
 ## 研究の流れ
 
-1. 問いを `.okf/questions/` に書き、評価一式を `bench/suites/v1/` に作る (`kind: bench` の施策)。
+1. 問いを `.okf/questions/` に書き、評価データを `bench/data/v1/` に、物差し (ゴールと、今の指標) を `bench/ruler.toml` に置く。
 2. 施策を提案する: `uv run scripts/new_experiment.py --title "..." --slug ... --kind model --question Q1 --by <tool>/<model>`。
-   Proposal (仮説・予測・合格の基準・予算) を書いて PR を作り、人間が「承認」とコメントする。
+   Proposal (要約・仮説・予測・判断の目安・予算) を書いて PR を作り、人間が「承認」とコメントする。
 3. 実装して回す: `uv run scripts/sweep.py experiments/E0001-*/sweep.toml` (push 済みの commit からだけ動く)。
-4. 集計して記録する: `uv run scripts/collect.py E0001`、Experiment を書く。
-5. 判定する: Decision を書き、人間が PR をマージして確定する。不採用・保留も記録は main に残す。
+4. 集計して比べる: `uv run scripts/collect.py E0001`、`uv run scripts/compare.py E0001` (比較の 1 枚)、Experiment を書く。
+5. 人間が、採用 / 仮採用 / 計算を足す / 不採用 / 保留 を選ぶ。AI が Decision に書き、PR のマージで確定する。どの判定でも記録は main に残す。
+6. 5 件ごとに、ゴールに近づいているかを棚卸しする。
+
+物差しは、途中で変えてよい。`uv run scripts/rescore.py --metric <指標> --tolerance <幅>` が、過去の結果を再学習なしで計算し直す。
+誤字や道具の修正は、施策にせず PR だけで済ませる。
 
 詳しくは [docs/rules/lifecycle.md](docs/rules/lifecycle.md)。
 
@@ -29,16 +33,19 @@ uv run pre-commit install
 
 | 仕組み | 何を防ぐか | どこで |
 |---|---|---|
-| 評価一式の版とハッシュ | AI や人が評価を変えて数字を良く見せる | `bench/suites/`、`lab/suite.py`、テスト、`run.py`、hooks |
+| 評価データの版とハッシュ | AI や人がデータを変えて数字を良く見せる | `bench/data/`、`lab/data.py`、テスト、`run.py`、hooks |
+| 1 件ごとの記録と、物差しの記録 | 指標を変えるたびの測り直し、結果を見てからの指標選び | `lab/samples.py`、`eval/metrics.py`、`bench/ruler.toml`、`compare.py` の「探索」 |
+| 封印した分割 | 何度も選ぶうちに、評価データにだけ合ってしまう | `data.toml` の `role`、`bench/holdout-log.md` |
+| 比較の 1 枚 (差・重さ・おすすめ) | 指標だけで決め、簡素な案を落とす | `scripts/compare.py`、人間の選択 |
 | push 済みの commit からだけ実行 | 再現できない結果 | `scripts/run.py` |
 | 人間に渡すのは 1 行 (pueue のタスク) | 貼り間違い、結果の push 忘れ | `scripts/launch.py` |
 | 実行の記録 (`runs/<run_id>/meta.json`) | どの commit・seed・環境の数字か分からない | `scripts/run.py`、`collect.py` |
-| 事前登録 (予測と合格の基準) | 結果を見てからの解釈の後付け | Proposal、テスト |
+| 事前登録 (予測と判断の目安) | 結果を見てからの解釈の後付け | Proposal、テスト |
 | 試して採用しなかったことの一覧 | 同じ失敗を繰り返す | `.okf/proposals/index.md` (自動生成) |
-| ルールの版と検査 | 古いルールのまま進む、文書の形が崩れる | `docs/rules/VERSION`、`tests/test_rules.py` |
+| ルールの版と検査 | どのルールで進めたか分からない、文書の形が崩れる | `docs/rules/VERSION`、`tests/test_rules.py` |
 | コードの検査 (template-base から写したもの) | 名前・複雑さ・重複の悪化、テストの抜け、検査を弱める変更 | `tools/quality/`、`docs/rules/review/`、`docs/rules/code.md` |
 | Claude Code の hooks | 評価・ルールの書き換え、main への push、取り返しのつかない git の操作、現在地の読み忘れ | `.claude/settings.json`、`scripts/hooks/` |
-| 現在地の 1 枚 | チャットをまたいで文脈が消える | `.okf/status.md` |
+| 現在地の表示 | チャットをまたいで文脈が消える | `.okf/status.md`、`scripts/hooks/session_start.py` (進行中の施策を全部のブランチから集める) |
 
 ## 開発
 

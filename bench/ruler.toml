@@ -1,0 +1,19 @@
+# 物差し: 今どの指標で選ぶか。書き方と変え方は docs/rules/evaluation.md。
+# metric が空の間は「まだ決めていない」とみなす。決めるときは全部の項目を埋める (テストが調べる)。
+
+[goal]  # 最後に達成したいこと。人間が決める
+text = ""          # 何ができたら成功か
+metric = ""        # ゴールの指標
+data = ""          # 評価データの版 (bench/data/)
+split = ""         # ふつうは封印した分割 (role = "holdout")
+
+[now]  # 今の段階の物差し。人間の了承で変える
+name = ""          # 段階の名前 (例: small)
+metric = ""        # 判定に使う指標 (src/project_name/eval/metrics.py)
+data = ""
+split = ""
+tolerance = 0.0    # 許す悪化の幅 (指標の単位)。この範囲なら「ほぼ同じ」とみなす
+watch = []         # 判定には使わないが、必ず並べて出す指標
+why = ""           # なぜこの指標で代わりになると考えるか
+gap = ""           # ゴールとのずれで、分かっていること
+decision = ""      # この物差しにした理由を書いた Decision (.okf/decisions/....md)

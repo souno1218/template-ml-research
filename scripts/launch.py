@@ -60,6 +60,12 @@ def keep_awake(platform: str = sys.platform, which=shutil.which, popen=subproces
     return True
 
 
+def _holdout_log(root: Path) -> list[str]:
+    """collect.py が、封印した分割を開けた記録を書き足すファイル (あれば)。"""
+    log = Path("bench") / "holdout-log.md"
+    return [str(log)] if (root / log).exists() else []
+
+
 def child(args: argparse.Namespace, root: Path, status: Path) -> int:
     """裏で動く本体。各段階の結果を status に書き、失敗したらそこで止める (push しない)。"""
     if keep_awake():
@@ -72,6 +78,8 @@ def child(args: argparse.Namespace, root: Path, status: Path) -> int:
         ("sweep", [py, str(here / "sweep.py"), str(sweep)]),
         ("collect", [py, str(here / "collect.py"), args.experiment]),
     ]
+    if args.open_holdout is not None:
+        steps[0][1].extend(["--open-holdout", args.open_holdout])
     if args.publish:
         steps.append(("publish", [py, str(here / "publish.py"), args.experiment]))
     for name, cmd in steps:
@@ -86,7 +94,7 @@ def child(args: argparse.Namespace, root: Path, status: Path) -> int:
     write_status(status, phase="push", state="running")
     message = f"{args.experiment}: {socket.gethostname()} の結果"
     for cmd in (
-        ["git", "add", f"experiments/{stem}"],
+        ["git", "add", f"experiments/{stem}", *_holdout_log(root)],
         ["git", "commit", "-m", message],
         ["git", "push"],
     ):
@@ -109,6 +117,7 @@ def main() -> int:
     ap.add_argument(
         "--publish", action="store_true", help="終わったらモデルを GitHub Releases に保管する"
     )
+    ap.add_argument("--open-holdout", metavar="理由", help="封印した分割で測る (人間の了承が要る)")
     ap.add_argument("--no-push", action="store_true", help="結果を commit・push しない")
     ap.add_argument("--foreground", action="store_true", help="裏に回さず、この端末で動かす")
     ap.add_argument(
@@ -147,6 +156,7 @@ def main() -> int:
     cmd += ["--sweep", args.sweep] if args.sweep else []
     cmd += ["--publish"] if args.publish else []
     cmd += ["--no-push"] if args.no_push else []
+    cmd += ["--open-holdout", args.open_holdout] if args.open_holdout is not None else []
     cmd += ["--child", str(status)]
     if args.detach:
         return start_detached(cmd, root, status, log, args.experiment, st.short)
