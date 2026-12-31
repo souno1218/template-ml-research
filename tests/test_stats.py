@@ -161,9 +161,28 @@ def test_every_unit_can_be_drawn(metric: Metric, position: int) -> None:
     assert i.hi == pytest.approx((1 + 2 * widen) / 3)
 
 
-@pytest.mark.parametrize(("df", "expected"), [(1, 12.706), (2, 4.303), (3, 3.182), (30, 2.042)])
+@pytest.mark.parametrize(
+    ("df", "expected"), [(1, 12.7062), (2, 4.30265), (3, 3.18245), (30, 2.04227)]
+)
 def test_t_quantile_matches_table(df: int, expected: float) -> None:
     assert t_quantile(df) == pytest.approx(expected, rel=2e-3)
+
+
+def test_t_quantile_is_precise_from_five_units() -> None:
+    assert [t_quantile(df) for df in (5, 9)] == pytest.approx([2.57058, 2.26216], rel=2e-4)
+
+
+def test_standard_error_matches_the_textbook() -> None:
+    """平均の標準誤差は、標本標準偏差 (n - 1 で割る) / √n。"""
+    values = np.random.default_rng(0).normal(size=5)
+    i = metric_interval(SCORE, {0: scores(values)})
+    assert i.se == pytest.approx(values.std(ddof=1) / np.sqrt(5), rel=0.03)
+
+
+def test_two_units_still_give_an_interval() -> None:
+    i = metric_interval(SCORE, {0: scores(np.array([0.0, 1.0]))})
+    assert i.lo < 0
+    assert i.hi > 1
 
 
 def test_one_unit_gives_no_interval() -> None:

@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from data_repo import COLUMNS, make_data
+from data_repo import CLEAN, COLUMNS, make_data
 from project_name.eval.metrics import get_metric
 from project_name.lab.data import (
     STORES_ENV,
@@ -107,6 +107,16 @@ def test_record_is_kept_when_it_cannot_be_restored(
     assert path.read_text() == before
 
 
+def test_rows_are_found_in_unsorted_data(tmp_path: Path, shelf: Path) -> None:
+    dev = "key,race,at,won\n9,2,2026-02-01,0.25\n4,2,2026-02-01,\n7,2,2026-02-01,1\n"
+    data = make_data(tmp_path / "repo", {"dev": dev}, head=HEAD, files_dir=shelf)
+    y = np.array([1, 0.25, np.nan], dtype=np.float32)  # ジョブが型を変えていても、値が同じならよい
+    write_samples(tmp_path, {"id": [7, 9, 4], "y": y}, compact=True)
+    assert drop_private(tmp_path, data, "dev") == ["y"]
+    restored = attach_private(Samples({"id": np.array([7, 9, 4])}), data, "dev")
+    np.testing.assert_array_equal(restored["y"], [1, 0.25, np.nan])
+
+
 def test_no_record_means_nothing_to_drop(data: EvalData, tmp_path: Path) -> None:
     assert drop_private(tmp_path, data, "dev") == []
 
@@ -145,6 +155,22 @@ def test_results_join_private_columns(data: EvalData, tmp_path: Path) -> None:
         samples = r.samples()
         assert samples is not None
         assert samples["y"].tolist() == [1, 0]
+
+
+def test_sealed_result_without_permission_is_not_joined(data: EvalData, tmp_path: Path) -> None:
+    add_result(tmp_path, data, "final", [6, 7])
+    (result,) = load_results(tmp_path / "results", tmp_path / "runs", data.repo)
+    with pytest.raises(HoldoutSealedError):
+        result.samples()
+
+
+def test_splits_after_a_missing_one_are_still_checked(tmp_path: Path, shelf: Path) -> None:
+    files = {**CLEAN, "final": CLEAN["dev"]}
+    data = make_data(tmp_path / "repo", files, head=HEAD, files_dir=shelf)
+    (shelf / "train.csv").unlink()
+    report = check_splits(data)
+    assert len(report.errors) == 2  # dev と final の、id と group
+    assert "train" in report.notes[0]
 
 
 def test_results_refuse_changed_data(data: EvalData, tmp_path: Path) -> None:

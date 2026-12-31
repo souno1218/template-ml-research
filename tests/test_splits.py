@@ -26,7 +26,7 @@ def test_clean_splits_pass(tmp_path: Path) -> None:
         (table([3, 4], race=2, at="2026-02-01"), "train と dev に、同じ id が 1 個ある (例: 3)"),
         (table([4, 5], race=1, at="2026-02-01"), "train と dev に、同じ group が 1 個ある (例: 1)"),
         (table([4, 5], race=3, at="2026-02-01"), "dev と final に、同じ group が 1 個ある (例: 3)"),
-        (table([4, 5], race=2, at="2026-01-01"), "学習の train が、評価の dev より前で終わって"),
+        (table([4, 5], race=2, at="2026-01-01"), "(2026-01-01T00:00:00.000000 ≥ 2026-01-01"),
         (table([4, 5], race=2, at="2025-12-31"), "学習の train が、評価の dev より前で終わって"),
         (table([4, 4], race=2, at="2026-02-01"), "dev: id (key) が重複"),
         (HEADER + "4,,2026-02-01,1\n", "dev: group (race) に空の値"),
