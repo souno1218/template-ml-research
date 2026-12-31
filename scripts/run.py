@@ -14,7 +14,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import datetime as dt
-import json
 import sys
 import traceback
 from pathlib import Path
@@ -25,7 +24,7 @@ from project_name.lab.config import dump_config, load_config
 from project_name.lab.data import DataError, load_data, open_holdout
 from project_name.lab.private import drop_private
 from project_name.lab.proposals import list_proposals, planned_ruler, rules_version
-from project_name.lab.runs import environment, find_runs, make_run_id
+from project_name.lab.runs import environment, find_runs, make_run_id, write_json
 from project_name.lab.splits import data_for_run
 
 
@@ -139,7 +138,7 @@ def main() -> int:
         meta["first_started"] = resumed.meta.get("first_started", resumed.meta.get("started"))
 
     def save_meta():
-        (run_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1))
+        write_json(run_dir / "meta.json", meta)
 
     save_meta()
     code = 0

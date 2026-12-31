@@ -8,6 +8,7 @@ import importlib
 import importlib.metadata
 import importlib.util
 import json
+import os
 import platform
 import socket
 import sys
@@ -48,6 +49,13 @@ def _device() -> str:
     if torch.cuda.is_available():
         return torch.cuda.get_device_name(0)
     return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
+def write_json(path: Path, data: dict[str, Any]) -> None:
+    """置き換えで書く。同時に回っている別の run が、書きかけを読まないように。"""
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1))
+    os.replace(tmp, path)
 
 
 @dataclass
