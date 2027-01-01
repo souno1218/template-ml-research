@@ -33,6 +33,7 @@ from pathlib import Path
 
 from project_name.lab import gitstate
 from project_name.lab.proposals import exp_dir, find
+from project_name.lab.runs import write_json
 
 
 def run(cmd: list[str], root: Path) -> int:
@@ -43,7 +44,7 @@ def run(cmd: list[str], root: Path) -> int:
 def write_status(path: Path, **fields: object) -> None:
     data = json.loads(path.read_text()) if path.exists() else {}
     data.update(fields, updated=dt.datetime.now().isoformat(timespec="seconds"))
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=1))
+    write_json(path, data)
 
 
 def keep_awake(platform: str = sys.platform, which=shutil.which, popen=subprocess.Popen) -> bool:

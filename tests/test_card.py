@@ -220,3 +220,70 @@ def test_rescore_lists_runs_without_samples_or_pairs(lab: Lab) -> None:
         "E0001 a: 基準線と案に、共通の seed がない",
     ]
     assert "なし" in render(out, "x", "x")
+
+
+def add_binary(lab: Lab, variant: str, seed: int, prob: np.ndarray, y: np.ndarray) -> None:
+    lab.add(variant, 0.0, seed, ruler={"metric": "logloss", "tolerance": 0.001})
+    d = lab.root / "results" / variant / f"s{seed}"
+    write_samples(d, {"id": np.arange(N), "y": y, "prob": prob})
+
+
+def test_probability_level_is_shown_for_binary_predictions(lab: Lab) -> None:
+    """どちらも高く言いすぎていることが、差だけを見ていても分からないので並べる。"""
+    y = (np.arange(N) < 15).astype(int)
+    add_binary(lab, "baseline", 0, np.full(N, 0.25), y)
+    add_binary(lab, "a", 0, np.full(N, 0.3), y)
+    runs = lab.variants()
+    c = compare(Yardstick(get_metric("logloss"), 0.001), "a", runs["baseline"], runs["a"])
+    card = render_card("E0001", "題", "baseline", [c])
+    assert "| 確率の水準 | 実際 15.0%、予測の平均は 基準線 25.0% → 案 30.0% |" in card
+
+
+@pytest.mark.parametrize(
+    "columns",
+    [
+        {"y": np.full(N, 2), "prob": np.full(N, 0.5)},
+        {"y": np.zeros(N), "prob": np.full((N, 2), 0.5)},
+        {"y": np.zeros(N)},
+    ],
+)
+def test_probability_level_is_only_for_binary_predictions(
+    lab: Lab, columns: dict[str, np.ndarray]
+) -> None:
+    for v in ("baseline", "a"):
+        lab.add(v, 1.0)
+        d = lab.root / "results" / v / "s0"
+        write_samples(d, {"id": np.arange(N), "pred": np.zeros(N), **columns})
+    runs = lab.variants()
+    assert compare(YARDSTICK, "a", runs["baseline"], runs["a"]).level is None
+
+
+@pytest.mark.parametrize(
+    ("shift", "has_note"),
+    [([0.0, 0.0, 0.0], True), ([-0.2, 0.0, 0.2], False)],
+)
+def test_more_seeds_are_not_suggested_when_they_cannot_help(
+    lab: Lab, shift: list[float], has_note: bool
+) -> None:
+    noise = np.where(np.arange(N) % 2, 0.5, -0.5)
+    for seed, s in enumerate(shift):
+        for v, error in (("baseline", np.ones(N)), ("a", np.sqrt(1 + s + noise))):
+            lab.add(v, 1.0, seed)
+            d = lab.root / "results" / v / f"s{seed}"
+            write_samples(d, {"id": np.arange(N), "y": np.zeros(N), "pred": error})
+    runs = lab.variants()
+    y = Yardstick(YARDSTICK.metric, 0.001)
+    c = compare(y, "a", runs["baseline"], runs["a"])
+    assert c.verdict is Verdict.UNKNOWN
+    assert any("今 100 個" in n for n in c.notes) is has_note
+
+
+def test_much_heavier_candidate_is_shown_in_multiples(lab: Lab) -> None:
+    lab.add("baseline", 1.0)
+    lab.add("a", 1.0)
+    metrics = lab.root / "results" / "a" / "s0" / "metrics.json"
+    metrics.write_text(json.dumps({"cost": {"params": 31300, "train_sec": 19.0}}))
+    runs = lab.variants()
+    c = compare(YARDSTICK, "a", runs["baseline"], runs["a"])
+    card = render_card("E0001", "題", "baseline", [c])
+    assert "パラメータ 約 313 倍、学習時間 +90%" in card

@@ -37,6 +37,6 @@ uv run scripts/collect.py E0001 && uv run scripts/compare.py E0001   # 集計と
 uv run scripts/index.py           # .okf/*/index.md を作り直す
 ```
 
-最初に `pyproject.toml` の `name`、`src/project_name/` の名前、README の題を、プロジェクト名に合わせて直す。
+テンプレートから作ったら、最初に `uv run --no-project python scripts/rename_project.py <名前>` で名前を付け替える。
 
 本文はこのファイル (`AGENTS.md`) だけに書く。`CLAUDE.md` は Claude Code がこのファイルを読み込むための 1 行だけにする。

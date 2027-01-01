@@ -184,13 +184,17 @@ def _bootstrap_whole(
 ) -> np.ndarray:
     """単位ごと引き直し、そのたびに指標を計算し直した値 (N_BOOT_WHOLE,)。
 
-    unit: (n,)
+    unit: (n,)。同じまとまりを 2 回引いたら、別々のまとまりとして数える。
     """
     order = np.argsort(unit, kind="stable")
-    rows_by_unit = np.split(order, np.cumsum(np.bincount(unit))[:-1])
+    sizes = np.bincount(unit)
+    rows_by_unit = np.split(order, np.cumsum(sizes)[:-1])
     out = np.empty(N_BOOT_WHOLE)
     for b in range(N_BOOT_WHOLE):
         picked = rng.integers(0, len(rows_by_unit), size=len(rows_by_unit))
         rows = np.concatenate([rows_by_unit[i] for i in picked])
-        out[b] = float(statistic(lambda s, rows=rows: np.asarray(metric.value(s.resampled(rows)))))
+        group = np.repeat(np.arange(len(picked)), sizes[picked])
+        out[b] = float(
+            statistic(lambda s, r=rows, g=group: np.asarray(metric.value(s.resampled(r, g))))
+        )
     return out

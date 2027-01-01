@@ -64,13 +64,18 @@ class Samples:
             raise ValueError("評価したサンプルが違うので、同じサンプルどうしの差を取れない")
         return self._rows(order[target])
 
-    def resampled(self, rows: np.ndarray) -> Samples:
-        """rows 行目を (重複を許して) 取り出す。id は振り直す。
+    def resampled(self, rows: np.ndarray, group: np.ndarray) -> Samples:
+        """rows 行目を (重複を許して) 取り出す。id は振り直し、group は渡した番号にする。
 
-        rows: (m,)
+        rows、group: (m,)。何千回も呼ぶので、使わない id と group の中身は写さず、検査もしない。
         """
-        picked = {k: v[rows] for k, v in self.columns.items()}
-        return Samples({**picked, "id": np.arange(len(rows))})
+        picked = {k: v[rows] for k, v in self.columns.items() if k not in ("id", "group")}
+        picked["id"] = np.arange(len(rows))
+        if self.group is not None:
+            picked["group"] = group
+        out = object.__new__(Samples)
+        object.__setattr__(out, "columns", picked)
+        return out
 
     def _rows(self, rows: np.ndarray) -> Samples:
         return Samples({k: v[rows] for k, v in self.columns.items()})

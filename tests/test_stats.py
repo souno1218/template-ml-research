@@ -201,3 +201,21 @@ def test_few_groups_rarely_claim_a_false_difference() -> None:
         noise = rng.normal(size=5)[group] + rng.normal(size=50)
         n_better += paired_difference(SCORE, zero, {0: scores(noise, group=group)}).interval.lo > 0
     assert n_better / n_trials <= 0.05
+
+
+def test_group_drawn_twice_counts_as_two_groups() -> None:
+    """まとまりごとに数える指標 (順位など) で、2 回引いたまとまりが 1 つに混ざらない。"""
+    n_groups = Metric("n_groups", "higher", False, lambda s: len(np.unique(s["group"])))
+    group = np.repeat(["a", "b", "c", "d"], [1, 2, 3, 4])
+    samples = Samples({"id": np.arange(10), "group": group})
+    i = metric_interval(n_groups, {0: samples})
+    assert (i.mean, i.lo, i.hi) == (4, 4, 4)
+
+
+def test_resampling_keeps_rows_together() -> None:
+    samples = Samples({"id": np.array(["p", "q"]), "y": np.array([5, 6]), "z": np.array([50, 60])})
+    drawn = samples.resampled(np.array([1, 1, 0]), np.array([0, 0, 1]))
+    assert drawn["y"].tolist() == [6, 6, 5]
+    assert drawn["z"].tolist() == [60, 60, 50]
+    assert drawn["id"].tolist() == [0, 1, 2]
+    assert drawn.group is None  # もとの記録にまとまりがなければ、付けない
