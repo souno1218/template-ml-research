@@ -51,6 +51,8 @@ def show(runs_dir, experiment: str | None, limit: int) -> None:
                 line += (
                     f"  {prog['step']}/{prog['total']} ({prog['step'] / max(prog['total'], 1):.0%})"
                 )
+            if "eta_minutes" in prog and status == "running":
+                line += f"  残り {prog['eta_minutes']:.0f} 分"
             line += f"  {prog.get('phase', '')}  更新 {prog.get('updated', '')}"
             if status == "running" and now - float(prog.get("updated_unix", now)) > STALE_SEC:
                 line += "  ← 止まっている? (固まった・落ちた疑い)"

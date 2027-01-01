@@ -17,9 +17,12 @@ from pathlib import Path
 
 import numpy as np
 
+from project_name.lab.curves import log_metrics
 from project_name.lab.progress import ProgressWriter
 from project_name.lab.samples import write_samples
 from project_name.registry import register
+
+CURVE_ROWS = 200  # 学習曲線に残す行の数の目安
 
 
 def _synthetic(
@@ -50,13 +53,17 @@ def example(cfg: dict, run_dir: Path, seed: int) -> None:
     w = np.random.default_rng(seed).normal(scale=0.1, size=d_in)  # (d_in,)
     bias = 0.0
     lr, l2, steps = float(train["lr"]), float(train["l2"]), int(train["steps"])
+    log_every = max(1, steps // CURVE_ROWS)
     progress = ProgressWriter(run_dir)
     started = time.perf_counter()
     for step in range(steps):
-        error = _sigmoid(x @ w + bias) - y  # (n,)
+        fitted = _sigmoid(x @ w + bias)  # (n,)
+        error = fitted - y  # (n,)
         w -= lr * (x.T @ error / len(y) + l2 * w)
         bias -= lr * error.mean()
         progress.update(step=step + 1, total=steps, phase="train")
+        if (step + 1) % log_every == 0:
+            log_metrics(run_dir, step + 1, loss=_log_loss(y, fitted))
     train_sec = time.perf_counter() - started
 
     started = time.perf_counter()
@@ -74,3 +81,9 @@ def example(cfg: dict, run_dir: Path, seed: int) -> None:
 
 def _sigmoid(z: np.ndarray) -> np.ndarray:
     return 1 / (1 + np.exp(-z))
+
+
+def _log_loss(y: np.ndarray, prob: np.ndarray) -> float:
+    """y、prob: (n,)"""
+    hit = np.where(y == 1, prob, 1 - prob)  # (n,)
+    return float(-np.log(np.clip(hit, 1e-12, None)).mean())
