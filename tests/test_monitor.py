@@ -21,7 +21,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 MONITOR = ROOT / "tools" / "monitor"
 if not MONITOR.is_dir():
-    pytest.skip("変異テストの複製には tools/ がない", allow_module_level=True)
+    pytest.skip(reason="変異テストの複製には tools/ がない", allow_module_level=True)
 sys.path.insert(0, str(MONITOR))
 
 alarm: ModuleType = __import__("alarm")
