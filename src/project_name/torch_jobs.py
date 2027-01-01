@@ -12,6 +12,7 @@ from pathlib import Path
 import torch
 from torch import nn
 
+from project_name.lab.curves import log_metrics
 from project_name.lab.progress import ProgressWriter
 from project_name.lab.samples import write_samples
 from project_name.registry import register
@@ -48,6 +49,7 @@ def example_torch(cfg: dict, run_dir: Path, seed: int) -> None:
     opt = torch.optim.SGD(model.parameters(), lr=float(train["lr"]))
     progress = ProgressWriter(run_dir)
     steps = int(train["steps"])
+    log_every = max(1, steps // 200)  # 学習曲線は 200 行くらいにする
     started = time.perf_counter()
     for step in range(steps):
         loss = nn.functional.mse_loss(model(x.to(device)).squeeze(-1), y.to(device))
@@ -55,6 +57,8 @@ def example_torch(cfg: dict, run_dir: Path, seed: int) -> None:
         loss.backward()
         opt.step()
         progress.update(step=step + 1, total=steps, phase="train")
+        if (step + 1) % log_every == 0:
+            log_metrics(run_dir, step + 1, loss=loss.item())
     train_sec = time.perf_counter() - started
 
     started = time.perf_counter()

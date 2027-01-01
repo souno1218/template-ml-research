@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -17,6 +18,7 @@ from pathlib import Path
 from project_name.eval.metrics import Metric, get_metric
 from project_name.lab import gitstate
 from project_name.lab.card import format_interval
+from project_name.lab.curves import CURVE, read_curve, thin
 from project_name.lab.data import DataError
 from project_name.lab.proposals import exp_dir, find, planned_ruler
 from project_name.lab.results import Result, load_results, plugin_dirs
@@ -26,6 +28,7 @@ from project_name.lab.samples import FILES, find_samples
 from project_name.lab.stats import metric_interval
 
 COPY_FILES = ("meta.json", "config.toml", "metrics.json")
+MAX_CURVE_ROWS = 400
 MAX_SAMPLES_BYTES = 5_000_000  # これを超える 1 件ごとの記録は git に入れない
 
 # 表で先に並べる metrics.json の項目 (あるものだけ、この順)。残りの数値は名前順に後ろへ並べる
@@ -66,6 +69,7 @@ def main() -> int:
             if (r.dir / name).exists():
                 shutil.copy2(r.dir / name, dest / name)
         copy_samples(r.dir, dest, args.experiment)
+        copy_curve(r.dir, dest)
         print(f"写した: {variant} seed {seed} ← {r.run_id}")
 
     # 集計は results/ にあるもの全部から作る (別のマシンで写して push された結果も含める)
@@ -95,6 +99,14 @@ def copy_samples(run_dir: Path, dest: Path, exp_id: str) -> None:
         )
         return
     shutil.copy2(src, dest / src.name)
+
+
+def copy_curve(run_dir: Path, dest: Path) -> None:
+    """学習曲線を、間引いて写す。"""
+    rows = thin(read_curve(run_dir), MAX_CURVE_ROWS)
+    if rows:
+        text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+        (dest / CURVE).write_text(text)
 
 
 def log_holdout(root: Path, runs_dir: Path, exp_id: str) -> None:

@@ -282,7 +282,7 @@ def overfit(run: Run) -> bool:
 | ③ | 7 節 (監視) | ②のマージと、監視の元になる実装の実機での確認 |
 | ④ | 練習: 公開の表データで、テンプレートから施策を 2 つ最後まで回す | ③のマージ。③が遅れるなら監視なしで先に回す |
 
-段階ごとに PR を 1 つ作る。①は実装した ([Decision](../decisions/rulers-and-human-choice.md))。②も実装した ([Decision](../decisions/data-handling.md))。④は③より先に、監視なしで済ませた。
+段階ごとに PR を 1 つ作る。①は実装した ([Decision](../decisions/rulers-and-human-choice.md))。②も実装した ([Decision](../decisions/data-handling.md))。③も実装した ([Decision](../decisions/live-monitor.md))。本物の launchd・systemd・GPU のあるマシンでは、まだ動かしていない。④は③より先に、監視なしで済ませた。
 
 ①では、評価一式とルールの版のテストを、新しい仕組みのテストに置き換える。`tools/quality/guard.py` がテストの減少を止めるので、
 どのテストを何に置き換えるかを見せて、`Quality-Ack` の許可を人間にもらう。
@@ -312,7 +312,7 @@ def overfit(run: Run) -> bool:
 # 確かめていないこと
 
 - まとまりが少ないとき (数十以下) のブートストラップの区間は、狭すぎることがある **[確認]**。②で測り、区間を広げる計算を足した ([Decision](../decisions/data-handling.md))。
-- 画面を計算する側で作ると、評価の件数が多いときに計算を遅らせるかもしれない **[不明]**。③で測る。
+- 画面を計算する側で作ると、評価の件数が多いときに計算を遅らせるかもしれない **[確認]**。③で測ると、100 万件で約 1 秒だった。別のプロセスで、優先度を下げ、CPU 1 つで動かす。
 - 棚卸しの 5 件ごとと、1 本 5 MB の上限は仮の値。④と最初のプロジェクトで調整する。
 
 [^framework]: AI 駆動研究の汎用の枠組みを入れる

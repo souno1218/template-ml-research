@@ -31,7 +31,7 @@ git rm src/project_name/utils.py src/project_name/torch_jobs.py configs/base/exa
    最初の施策では、物差しの了承と施策の承認を 1 回でまとめて聞いてよい (Proposal の要約に、指標と許す幅を書く)。
 2. 施策を提案する: `uv run scripts/new_experiment.py --title "..." --slug ... --kind model --question Q1 --by <tool>/<model>`。
    Proposal (要約・仮説・予測・判断の目安・予算) を書いて PR を作り、人間が「承認」とコメントする。
-3. 実装して回す: `uv run scripts/sweep.py experiments/E0001-*/sweep.toml` (push 済みの commit からだけ動く)。
+3. 実装して回す: `uv run scripts/sweep.py experiments/E0001-*/sweep.toml` (push 済みの commit からだけ動く)。途中の様子は、下の画面で見られる。
 4. 集計して比べる: `uv run scripts/collect.py E0001`、`uv run scripts/compare.py E0001` (比較の 1 枚)、Experiment を書く。
 5. 人間が、採用 / 仮採用 / 計算を足す / 不採用 / 保留 を選ぶ。AI が Decision に書き、PR のマージで確定する。どの判定でも記録は main に残す。
 6. 5 件ごとに、ゴールに近づいているかを棚卸しする。
@@ -40,6 +40,20 @@ git rm src/project_name/utils.py src/project_name/torch_jobs.py configs/base/exa
 誤字や道具の修正は、施策にせず PR だけで済ませる。
 
 詳しくは [docs/rules/lifecycle.md](docs/rules/lifecycle.md)。
+
+## 途中経過を画面で見る (使いたいときだけ)
+
+計算中の学習曲線・残り時間・警告・問題ごとの画面を、スマートフォンでも見られます。画面を出すマシンで、1 回だけ次を動かします。
+
+```bash
+uv run --no-project tools/monitor/install.py --vpn
+```
+
+表示された 1 行を計算するマシンに貼ると、次に `scripts/launch.py` で始めた計算から出ます。
+1 台で両方を兼ねるときは `--vpn` を外します。止まったときの通知もほしければ `--ntfy` を付けます。
+
+見たいものは問題ごとに違うので、[src/project_name/watch.py](src/project_name/watch.py) に関数を足して増やします (HTML は触りません)。
+仕組みと直し方は [.okf/architecture/monitor.md](.okf/architecture/monitor.md) にあります。
 
 ## 持続可能性のための仕組み
 
@@ -59,6 +73,7 @@ git rm src/project_name/utils.py src/project_name/torch_jobs.py configs/base/exa
 | ルールの版と検査 | どのルールで進めたか分からない、文書の形が崩れる | `docs/rules/VERSION`、`tests/test_rules.py` |
 | コードの検査 (template-base から写したもの) | 名前・複雑さ・重複の悪化、テストの抜け、検査を弱める変更 | `tools/quality/`、`docs/rules/review/`、`docs/rules/code.md` |
 | Claude Code の hooks | 評価・ルールの書き換え、main への push、取り返しのつかない git の操作、現在地の読み忘れ | `.claude/settings.json`、`scripts/hooks/` |
+| 途中経過の画面と通知 | 固まった・落ちた計算に何時間も気づかない | `tools/monitor/`、`src/project_name/watch.py` |
 | 現在地の表示 | チャットをまたいで文脈が消える | `.okf/status.md`、`scripts/hooks/session_start.py` (進行中の施策を全部のブランチから集める) |
 
 ## 開発

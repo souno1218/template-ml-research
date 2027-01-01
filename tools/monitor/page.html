@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes"><title>計算の途中経過</title>
+<style>
+/* 系列の色は a〜d の順に使う。明るい背景と暗い背景のそれぞれで、色の見え方が違う人にも見分けられる組 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#191919,#efefef);--sub:light-dark(#5f5f5c,#a8a8a4);--plane:light-dark(#efefec,#262624);--line:light-dark(#d8d8d4,#3b3b38);--a:light-dark(#257de0,#338ced);--b:light-dark(#f47230,#e76624);--c:light-dark(#12997a,#1f9e80);--d:light-dark(#9a5bd6,#a06be0)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
+section,#top{padding:24px max(16px,calc((100vw - 760px)/2))}
+section.p{background:var(--plane)}
+h1{font-size:26px;line-height:1.25;font-weight:600;margin:0 0 2px;overflow-wrap:anywhere}
+h2{font-size:20px;line-height:1.35;font-weight:600;margin:0 0 6px}
+h3{font-size:15px;font-weight:600;margin:14px 0 4px}
+p{margin:0 0 12px;color:var(--sub);font-size:15px}
+[hidden]{display:none!important}
+select,button{font:inherit;min-height:44px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:4px}
+select{width:100%;padding:0 10px;font-size:16px}
+button{font-size:15px;padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.4}
+:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+label{font-size:13px;color:var(--sub);display:block;margin:10px 0 4px}
+.read{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0 12px}
+.read b{display:block;font-size:clamp(20px,6.4vw,34px);line-height:1.15;font-weight:500;font-variant-numeric:tabular-nums}
+.read span,.cap{font-size:13px;color:var(--sub)}
+.track{height:8px;background:var(--plane);border-radius:4px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--a)}
+.note{background:#ffe600;color:#191919;padding:12px 14px;font-size:15px;margin-top:12px;overflow-wrap:anywhere}
+svg{display:block;width:100%;overflow:visible}
+svg text{font-size:13px;fill:var(--sub)}
+svg.plot{height:260px;touch-action:pan-y}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;margin:8px 0}
+.key i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
+.key.wide i{height:10px}
+.sp{display:grid;grid-template-columns:8em minmax(0,1fr) 5em;align-items:center;gap:10px;width:100%;padding:6px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;text-align:left}
+.sp svg{height:34px}
+.sp span{overflow-wrap:anywhere}
+.sp b{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+button.sp[aria-pressed=true]{background:none;color:var(--ink);box-shadow:inset 4px 0 var(--a);padding-left:10px}
+.bar{display:grid;grid-template-columns:7em minmax(0,1fr) 4.4em;gap:10px;align-items:center;font-size:14px;margin:3px 0}
+.bar span{overflow-wrap:anywhere;line-height:1.3}
+.bar div{height:14px;position:relative}
+.bar i{display:block;position:absolute;height:100%}
+.bar b{font-weight:500;text-align:right;font-variant-numeric:tabular-nums}
+.st{display:flex;gap:2px;height:22px;margin:4px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px;margin-bottom:14px}
+article{background:var(--plane);padding:14px}
+.p article{background:var(--bg)}
+article>div:first-child{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+article svg.plot{height:150px;margin:10px 0}
+dl{margin:8px 0 0;font-size:15px;line-height:1.55;display:flex;flex-wrap:wrap;gap:0 28px}
+dt{font-size:13px;color:var(--sub)}
+dd{margin:0 0 6px;overflow-wrap:anywhere}
+pre{overflow-x:auto;font-size:13px;line-height:1.5;margin:0;max-height:360px}
+pre.text{white-space:pre-wrap;max-height:none;font:inherit;font-size:15px;overflow-wrap:anywhere}
+img{max-width:100%;display:block}
+.scroll{overflow-x:auto;margin:0 0 12px}
+table{border-collapse:collapse;font-size:14px;width:100%}
+th,td{padding:5px 0;text-align:left;vertical-align:top}
+th{font-size:13px;font-weight:400;color:var(--sub)}
+td{border-top:1px solid var(--line);overflow-wrap:anywhere}
+th+th,td+td{padding-left:12px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+summary{line-height:44px;cursor:pointer;font-weight:600}
+</style></head><body>
+<div id="top"><h1 id="title">読み込み中</h1><p id="state" role="status"></p>
+<div id="now" hidden><div class="track"><i id="bar"></i></div><div class="read"><div><b id="n1"></b><span id="n1s"></span></div><div><b id="n2"></b><span>速さ (回/秒)</span></div><div><b id="n3"></b><span id="n3s">残り</span></div></div></div>
+<div id="notes"></div><label for="run">見る計算</label><select id="run"></select></div>
+<section id="curve" hidden><h2 id="ctitle"></h2><label for="vs">比べる相手</label><select id="vs"></select><div class="key" id="key"></div>
+<svg id="main" class="plot" role="img" aria-label="学習曲線"></svg><div class="cap" id="tip">&nbsp;</div><p class="cap" style="margin:8px 0 4px">行に触れると、上のグラフが切り替わります。</p><div id="cols"></div></section>
+<section id="machine" hidden><h2>マシンの状態</h2><div id="machines"></div></section>
+<div id="panels"></div>
+<section id="compare" hidden><h2>比較の 1 枚</h2><div class="row" id="sheets"></div><div id="sheet"></div></section>
+<section id="more"><details id="mdet" hidden><summary>数字の一覧</summary><table><tbody id="mt"></tbody></table></details><details><summary>ログの末尾</summary><pre id="log"></pre></details></section>
+<script>{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const get=async u=>{const r=await fetch(u),d=await r.json();if(!r.ok)throw Error(d.error||r.status);return d};
+const N=n=>Number(n).toLocaleString('en-US');
+const num=v=>typeof v!=='number'?(v==null?'–':String(v)):Number.isInteger(v)?N(v):Math.abs(v)>=1000?N(Math.round(v)):Math.abs(v)>=100?v.toFixed(1):Math.abs(v)>=.01||v===0?String(+v.toFixed(3)):v.toExponential(1);
+const val=(v,unit)=>v==null?'–':num(unit==='%'?+v.toFixed(1):v)+(unit||'');
+const dur=m=>m==null?'–':m>=90?`${(m/60).toFixed(1)} 時間`:`${Math.round(m)} 分`;
+const ago=s=>s<90?`${Math.max(0,Math.round(s))} 秒前`:dur(s/60)+'前';
+const S={ok:'終わった',running:'計算中',failed:'失敗',interrupted:'中断',stopped:'止めた',waiting:'順番待ち'};
+const P={train:'学習中',eval:'評価中',done:'評価が終わった'};
+const COLOR=['var(--a)','var(--b)','var(--c)','var(--d)'],SIZE=8;
+let st=null,run=null,vs=[],vsKey='',col='loss',hov=null,pick=null,follow=true,sheet='',many=false;
+const view={}; // 画面ごとの、絞り込みとページ
+const name=r=>`${many?r.project+' ':''}${r.experiment} ${r.variant} s${r.seed}`;
+const keep=(el,html)=>{if(el.dataset.h!==html){el.innerHTML=html;el.dataset.h=html}};
+const pathOf=p=>{let d='',on=false;for(const[x,y]of p){if(y==null||!isFinite(y)){on=false;continue}d+=(on?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);on=true}return d};
+const legend=(names,wide)=>`<div class="key${wide?' wide':''}">`+names.map((n,i)=>`<span><i style="background:${COLOR[i]}"></i>${esc(n)}</span>`).join('')+'</div>';
+
+async function load(){try{
+st=await get('/api/state');const R=st.runs;many=new Set(R.map(r=>r.project)).size>1;
+if(!R.length){$('title').textContent='まだ計算が届いていません';$('state').textContent='計算を始めると、ここに出ます。';return}
+if(follow||!R.some(r=>r.id===pick))pick=(R.find(r=>r.status==='running')||R[0]).id;
+keep($('run'),R.map(r=>`<option value="${esc(r.id)}">${esc(name(r))}、${esc(S[r.status]||r.status)} (${esc((r.started||'').slice(5,16).replace('T',' '))})</option>`).join(''));$('run').value=pick;
+const id=pick,old=run&&run.id===id?run:null,d=await get('/api/run?id='+encodeURIComponent(id)+'&panels='+(old?old.panels_version:''));
+if(id!==pick)return;if(d.panels===null)d.panels=old?old.panels:[];run=d;
+keep($('vs'),'<option value="">なし</option>'+R.filter(r=>r.id!==d.id).map(r=>`<option value="${esc(r.id)}">${esc(name(r))} (${esc((r.started||'').slice(5,10))})</option>`).join(''));
+$('vs').value=vsKey;if($('vs').value!==vsKey)vsKey='';await loadVs();draw();
+}catch(e){fail(e)}}
+async function loadVs(){vs=vsKey?await get('/api/curve?id='+encodeURIComponent(vsKey)):[]}
+
+function draw(){if(!run)return;const c=run.curve,p=run.progress,l=run.launch,last=c.at(-1)||{},live=run.status==='running';
+$('title').textContent=name(run);
+const over=live&&l&&l.state!=='running',quiet=l&&run.now-l.seen>run.quiet_sec,stuck=p.phase&&run.now-run.activity>run.quiet_sec;
+$('state').textContent=[over?(S[l.state]||l.state):live?(quiet?'連絡が途切れている':stuck?'固まった疑い':P[p.phase]||p.phase||'計算中'):S[run.status]||run.status,'最後の更新 '+ago(run.now-run.activity),run.machine].filter(Boolean).join('、');
+const has=p.step!=null&&p.total>0;$('now').hidden=!has;
+if(has){$('bar').style.width=100*p.step/p.total+'%';$('n1').textContent=N(p.step);$('n1s').textContent=`/ ${N(p.total)}`;$('n2').textContent=p.it_per_s==null?'–':num(+p.it_per_s.toPrecision(3));$('n3').textContent=live&&!over?dur(p.eta_minutes):'–';$('n3s').textContent=p.phase==='eval'?'評価の残り':'学習の残り'}
+$('notes').innerHTML=run.alerts.map(a=>`<div class="note">注意: ${esc(a.text)}</div>`).join('');
+$('log').textContent=run.log;const M=Object.entries(run.metrics);$('mdet').hidden=!M.length;
+keep($('mt'),M.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="num">${esc(num(v))}</td></tr>`).join(''));
+const cols=[...new Set(c.flatMap(Object.keys))].filter(k=>k!=='step');$('curve').hidden=!cols.length;
+if(!cols.includes(col))col=cols.find(k=>k.toLowerCase().includes('loss'))||cols[0];
+if(cols.length){curve(c);keep($('cols'),cols.map(k=>{const q=c.filter(r=>r[k]!=null);return`<button class="sp" data-k="${esc(k)}" aria-pressed="${k===col}"><span>${esc(k)}</span>${spark(c.map(r=>[r.step,r[k]]))}<b>${num(q.at(-1)?.[k])}</b></button>`}).join(''))}
+const m=run.machine_state,keys=[...new Set(m.flatMap(Object.keys))].filter(k=>k!=='t');$('machine').hidden=!keys.length;
+keep($('machines'),keys.map(k=>`<div class="sp"><span>${esc(k)}</span>${spark(m.map(r=>[r.t,r[k]]),k.endsWith('(%)')?[0,100]:null)}<b>${m.at(-1)[k]==null?'–':num(Math.abs(m.at(-1)[k])<100?+m.at(-1)[k].toFixed(1):Math.round(m.at(-1)[k]))}</b></div>`).join(''));
+panels();cards();stripes()}
+
+function spark(q,range){const v=q.filter(a=>a[1]!=null);if(v.length<2)return'<svg></svg>';
+let[lo,hi]=range||[Math.min(...v.map(a=>a[1])),Math.max(...v.map(a=>a[1]))];if(hi===lo)hi=lo+1;const a=v[0][0],b=v.at(-1)[0];
+return`<svg viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path d="${pathOf(v.map(z=>[200*(z[0]-a)/(b-a||1),30-26*(z[1]-lo)/(hi-lo)]))}" fill="none" stroke="var(--a)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`}
+
+// 折れ線。series: [{points:[[x,y]],color}]。hover: 画面の横の位置。戻り: その位置に最も近い x の番号 (系列ごと)
+function plot(v,series,{unit='',hover=null,clip=false}={}){const W=v.clientWidth,H=v.clientHeight,l=48,r=10,t=12,b=26,pts=series.flatMap(s=>s.points).filter(p=>p[1]!=null&&p[0]!=null);
+if(!pts.length||!W){v.innerHTML='';return[]}
+const ys=pts.map(p=>p[1]).sort((a,b)=>a-b),xs=pts.map(p=>p[0]);let x0=Math.min(...xs),x1=Math.max(...xs),lo=ys[0],hi=ys[clip?Math.min(ys.length-1,Math.ceil(ys.length*.985)):ys.length-1];
+if(clip)x0=0;if(x1===x0)x1=x0+1;if(hi===lo){const e=Math.abs(hi)*.1||.5;hi+=e;lo-=e}const pad=(hi-lo)*.06;lo-=pad;hi+=pad;
+const X=q=>l+(W-l-r)*(q-x0)/(x1-x0),Y=q=>q==null?null:Math.max(t-6,t+(H-t-b)*(hi-q)/(hi-lo));
+const tick=(n,k)=>{const s=n/k,m=10**Math.floor(Math.log10(s));return[1,2,5,10].map(q=>q*m).find(q=>q>=s)},dy=tick(hi-lo,4),dx=tick(x1-x0,W<500?4:6);let g='';
+for(let i=Math.ceil(lo/dy);i*dy<=hi;i++)g+=`<line x1="${l}" x2="${W-r}" y1="${Y(i*dy)}" y2="${Y(i*dy)}" stroke="var(--line)"/><text x="0" y="${Y(i*dy)+4}">${+(i*dy).toPrecision(3)}${unit==='%'?'%':''}</text>`;
+for(let i=Math.ceil(x0/dx)||(clip?1:0);i*dx<=x1;i++){const q=i*dx;g+=`<text x="${X(q)}" y="${H-6}" text-anchor="${X(q)>W-30?'end':'middle'}">${q>=1e4?+(q/1e4).toFixed(1)+' 万':+q.toPrecision(4)}</text>`}
+for(const s of[...series].reverse())g+=`<path d="${pathOf(s.points.map(q=>[X(q[0]),Y(q[1])]))}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
+for(const s of series){const e=s.points.findLast(q=>q[1]!=null);if(e&&s.dot)g+=`<circle cx="${X(e[0])}" cy="${Y(e[1])}" r="4.5" fill="${s.color}" stroke="var(--bg)" stroke-width="2"/>`}
+let near=[];if(hover!=null){const at=x0+(hover-l)/(W-l-r)*(x1-x0),f=(s,x)=>s.points.reduce((m,q,i)=>Math.abs(q[0]-x)<Math.abs(s.points[m][0]-x)?i:m,0);
+const first=f(series[0],at);near=series.map((s,i)=>i?f(s,series[0].points[first][0]):first);const q=X(series[0].points[first][0]);g+=`<line x1="${q}" x2="${q}" y1="${t}" y2="${H-b}" stroke="var(--ink)"/>`}
+v.innerHTML=g;return near}
+
+function curve(c){$('ctitle').textContent=col;const o=vs.filter(q=>q[col]!=null),mine=c.filter(q=>q[col]!=null||q.step===c.at(-1).step),of=(a)=>a.map(q=>[q.step,q[col]]);
+const near=plot($('main'),[{points:of(mine),color:COLOR[0],dot:true},...o.length?[{points:of(o),color:COLOR[1]}]:[]],{hover:hov,clip:true});
+if(near.length){const q=mine[near[0]],z=o[near[1]];$('tip').textContent=`${N(q.step)} 回: ${num(q[col])}`+(z?`、比べる相手 (${N(z.step)} 回): ${num(z[col])}`:'')}
+keep($('key'),vsKey?`<span><i style="background:${COLOR[0]}"></i>${esc(name(run))}</span><span><i style="background:${COLOR[1]}"></i>${esc($('vs').selectedOptions[0].textContent)}${o.length?'':' (この値はない)'}</span>`:'')}
+
+// ---- watch.py の画面。部品の種類ごとに、HTML を返す関数を 1 つ
+const more=b=>b.omitted?`<p class="cap">ほかに ${N(b.omitted)} 件 (大きいので省いた)</p>`:'';
+const isNum=v=>typeof v==='number'||v===null;
+const KIND={
+text:b=>`<pre class="text">${esc(b.text)}</pre>`,
+image:b=>`<img src="data:image/png;base64,${esc(b.png)}" alt="${esc(b.alt)}">`,
+stat:b=>`<div class="read">${Object.entries(b.values).map(([k,v])=>`<div><b>${esc(val(v,b.unit))}</b><span>${esc(k)}</span></div>`).join('')}</div>`,
+table:b=>`<div class="scroll"><table><thead><tr>${b.head.map((h,i)=>`<th${b.rows.every(r=>isNum(r[i]))?' class="num"':''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=>`<tr>${r.map(v=>`<td${isNum(v)?' class="num"':''}>${esc(num(v))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`+more(b),
+bars:b=>{const names=Object.keys(b.y),all=Object.values(b.y).flat().filter(v=>v!=null),lo=Math.min(0,...all),hi=Math.max(b.unit==='%'&&lo>=0?100:0,...all)||1,w=v=>100*v/(hi-lo),
+bar=(label,v,i)=>`<div class="bar"><span>${esc(label)}</span><div><i style="left:${w(Math.min(v??0,0)-lo)}%;width:${w(Math.abs(v??0))}%;background:${COLOR[i]};border-radius:${v<0?'4px 0 0 4px':'0 4px 4px 0'}"></i></div><b>${esc(val(v,b.unit))}</b></div>`;
+return(names.length===1?b.x.map((x,i)=>bar(x,b.y[names[0]][i],0)).join(''):b.x.map((x,i)=>`<h3>${esc(x)}</h3>`+names.map((n,j)=>bar(n,b.y[n][i],j)).join('')).join(''))+more(b)},
+stack:b=>{const names=Object.keys(b.y);return b.x.map((x,i)=>{const sum=names.reduce((s,n)=>s+(b.y[n][i]||0),0)||1;return(x?`<h3>${esc(x)}</h3>`:'')+`<div class="st">${names.map((n,j)=>`<i style="width:${100*(b.y[n][i]||0)/sum}%;background:${COLOR[j]}"></i>`).join('')}</div><div class="key wide">${names.map((n,j)=>`<span><i style="background:${COLOR[j]}"></i>${esc(n)} ${esc(val(b.y[n][i],b.unit))}</span>`).join('')}</div>`}).join('')+more(b)},
+line:b=>{const names=Object.keys(b.y);return(names.length>1?legend(names):'')+`<svg class="plot" role="img" aria-label="${esc(names.join('、'))}" data-line="${esc(JSON.stringify(b))}"></svg><div class="cap tip">&nbsp;</div>`},
+cards:(b,t)=>{const v=view[t]??={tag:'',page:0},tags=[...new Set(b.items.map(c=>c.tag).filter(Boolean))],hit=b.items.filter(c=>!v.tag||c.tag===v.tag),n=Math.max(1,Math.ceil(hit.length/SIZE));v.page=Math.min(v.page,n-1);
+return(tags.length>1?`<div class="row">${['',...tags].map(k=>`<button data-tag="${esc(k)}" aria-pressed="${k===v.tag}">${esc(k||'全部')}</button>`).join('')}</div>`:'')+`<div class="cards">${hit.slice(v.page*SIZE,(v.page+1)*SIZE).map(c=>`<article><div><b>${esc(c.title)}</b><span class="cap">${esc(c.note||c.tag)}</span></div>${c.block?block(c.block,t):''}<dl>${Object.entries(c.fields).map(([k,f])=>`<div><dt>${esc(k)}</dt><dd>${esc(f)}</dd></div>`).join('')}</dl></article>`).join('')}</div>`+(n>1?`<div class="row"><button data-step="-1"${v.page<1?' disabled':''}>前へ</button><button data-step="1"${v.page>=n-1?' disabled':''}>次へ</button><span class="cap" style="align-self:center">${v.page+1} / ${n} (${N(hit.length)} 件)</span></div>`:'')+more(b)},
+};
+const block=(b,t)=>KIND[b.kind]?KIND[b.kind](b,t):`<p>この画面は、新しい部品「${esc(b.kind)}」を使っている。画面のサーバーを新しくする (tools/monitor/install.py)。</p>`;
+function panels(){keep($('panels'),run.panels.map(p=>`<section data-t="${esc(p.title)}"><h2>${esc(p.title)}</h2>${p.error?`<div class="note">この画面を作れなかった: ${esc(p.error)}</div>`:block(p.block,p.title)}</section>`).join(''));
+for(const v of document.querySelectorAll('svg[data-line]'))lines(v,null)}
+function lines(v,hover){const b=JSON.parse(v.dataset.line),names=Object.keys(b.y),near=plot(v,names.map((n,i)=>({points:b.x.map((x,j)=>[x,b.y[n][j]]),color:COLOR[i]})),{unit:b.unit,hover});
+if(near.length)v.nextElementSibling.textContent=`${num(b.x[near[0]])}: `+names.map((n,i)=>`${n} ${val(b.y[n][near[i]],b.unit)}`).join('、')}
+
+// ---- 比較の 1 枚 (compare.py が書く Markdown のうち、使っている書き方だけを読む)
+const inline=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`(.+?)`/g,'$1').replace(/\[(.+?)\]\(.+?\)/g,'$1').replace(/&lt;br&gt;/g,'<br>');
+function markdown(s){let out='',rows=[];const flush=()=>{if(rows.length)out+=`<div class="scroll"><table>${rows.map((r,i)=>`<tr>${r.map(c=>i?`<td>${inline(c)}</td>`:`<th>${inline(c)}</th>`).join('')}</tr>`).join('')}</table></div>`;rows=[]};
+for(const t of s.split('\n')){if(t.startsWith('|')){if(!/^\|[\s:|-]+\|$/.test(t))rows.push(t.slice(1,-1).split(/(?<!\\)\|/).map(c=>c.trim().replace(/\\\|/g,'|')));continue}flush();
+const h=t.match(/^#+ (.*)/);if(h)out+=`<h3>${inline(h[1])}</h3>`;else if(t.trim())out+=`<p>${inline(t.replace(/^- /,'・'))}</p>`}flush();return out}
+function cards(){const names=Object.keys(run.cards);$('compare').hidden=!names.length;if(!names.length)return;if(!names.includes(sheet))sheet=names.includes('card')?'card':names[0];
+keep($('sheets'),names.length>1?names.map(n=>`<button data-n="${esc(n)}" aria-pressed="${n===sheet}">${esc(n==='card'?'基準線と':n.replace(/^card-/,''))}</button>`).join(''):'');keep($('sheet'),markdown(run.cards[sheet]))}
+function stripes(){[...document.querySelectorAll('section')].filter(s=>!s.hidden).forEach((s,i)=>s.classList.toggle('p',i%2===1))}
+
+const fail=e=>{$('state').textContent='サーバーから読めませんでした: '+e.message};
+const on=(i,t,f)=>$(i).addEventListener(t,e=>Promise.resolve(f(e)).catch(fail)),press=f=>e=>{const b=e.target.closest('button');if(b)return f(b)};
+const across=(e,v)=>e.clientX-v.getBoundingClientRect().left;
+on('run','change',e=>{pick=e.target.value;follow=false;hov=null;return load()});
+on('vs','change',async e=>{vsKey=e.target.value;await loadVs();draw()});
+on('cols','click',press(b=>{col=b.dataset.k;hov=null;$('tip').innerHTML='&nbsp;';draw()}));
+on('sheets','click',press(b=>{sheet=b.dataset.n;cards()}));
+on('panels','click',press(b=>{const v=view[b.closest('section').dataset.t];if(b.dataset.step)v.page+=+b.dataset.step;else{v.tag=b.dataset.tag;v.page=0}panels();stripes()}));
+for(const t of['pointermove','pointerdown']){on('main',t,e=>{hov=across(e,$('main'));curve(run.curve)});on('panels',t,e=>{const v=e.target.closest('svg[data-line]');if(v)lines(v,across(e,v))})}
+let width=0;new ResizeObserver(()=>{if(width!==innerWidth){width=innerWidth;draw()}}).observe(document.body);
+load();setInterval(()=>document.hidden||load(),30000);document.addEventListener('visibilitychange',()=>document.hidden||load());
+}</script></body></html>

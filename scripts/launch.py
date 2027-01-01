@@ -10,7 +10,8 @@ AI が渡すのは次の 1 行だけ (ブランチ・commit・施策 ID を埋�
 端末を閉じても計算は続く。タスクは sweep.py → collect.py → compare.py (比べる案があれば)
 → (--publish なら) publish.py → 結果の commit と push を順に行う。
 様子は `pueue status`、`pueue follow <id>`、
-`uv run scripts/progress.py E0001 --watch 60` で見る。pueue がなければ入れ方を表示して止まる。
+`uv run scripts/progress.py E0001 --watch 60` か、
+途中経過の画面 (tools/monitor/) で見る。pueue がなければ入れ方を表示して止まる。
 
 Mac では、タスクが動いている間だけ caffeinate でスリープを止める
 (pueue・--detach・--foreground のどれでも)。
@@ -62,6 +63,40 @@ def keep_awake(platform: str = sys.platform, which=shutil.which, popen=subproces
     return True
 
 
+def monitor_config() -> Path:
+    """途中経過の画面の宛先 (docs/rules/running.md)。なければ送らない。"""
+    path = os.environ.get("ML_RESEARCH_MONITOR") or "~/.config/ml-research/monitor.toml"
+    return Path(path).expanduser()
+
+
+def start_monitor(root: Path, status: Path) -> subprocess.Popen | None:
+    """途中経過を画面へ送るプロセスを、裏で起動する。宛先を書いていないマシンでは何もしない。
+
+    計算とは別のプロセスで、送信に何が起きても計算は続く。端末や pueue から切り離すので、
+    計算を途中で止めても、最後の分を送ってから終わる。
+    """
+    if not monitor_config().exists():
+        return None
+    script = Path(__file__).resolve().parents[1] / "tools" / "monitor" / "send.py"
+    cmd = [sys.executable, str(script), "--root", str(root)]
+    cmd += ["--status", str(status), "--parent", str(os.getpid())]
+    try:
+        with open(status.with_suffix(".send.log"), "a") as log:
+            sender = subprocess.Popen(
+                cmd,
+                cwd=root,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+    except OSError as e:
+        print(f"途中経過の送信を始められなかった (計算は続ける): {e}", flush=True)
+        return None
+    print("途中経過を画面へ送る", flush=True)
+    return sender
+
+
 def _holdout_log(root: Path) -> list[str]:
     """collect.py が、封印した分割を開けた記録を書き足すファイル (あれば)。"""
     log = Path("bench") / "holdout-log.md"
@@ -70,6 +105,9 @@ def _holdout_log(root: Path) -> list[str]:
 
 def child(args: argparse.Namespace, root: Path, status: Path) -> int:
     """裏で動く本体。各段階の結果を status に書き、失敗したらそこで止める (push しない)。"""
+    write_status(status, state="running", host=socket.gethostname())
+    if not args.no_monitor:
+        start_monitor(root, status)
     if keep_awake():
         msg = "Mac: 計算が終わるまで caffeinate でスリープを止める (ふたは開けたままにする)"
         print(msg, flush=True)
@@ -127,6 +165,7 @@ def main() -> int:
     )
     ap.add_argument("--open-holdout", metavar="理由", help="封印した分割で測る (人間の了承が要る)")
     ap.add_argument("--no-push", action="store_true", help="結果を commit・push しない")
+    ap.add_argument("--no-monitor", action="store_true", help="途中経過を画面へ送らない")
     ap.add_argument("--foreground", action="store_true", help="裏に回さず、この端末で動かす")
     ap.add_argument(
         "--detach", action="store_true", help="pueue を使わず、切り離したプロセスで回す"
@@ -156,7 +195,7 @@ def main() -> int:
     name = f"{dt.datetime.now():%Y%m%d-%H%M%S}-{args.experiment}"
     log, status = out / f"{name}.log", out / f"{name}.json"
     write_status(
-        status, experiment=args.experiment, commit=st.commit, phase="start", state="running"
+        status, experiment=args.experiment, commit=st.commit, phase="start", state="waiting"
     )
     if args.foreground:
         return child(args, root, status)
@@ -164,6 +203,7 @@ def main() -> int:
     cmd += ["--sweep", args.sweep] if args.sweep else []
     cmd += ["--publish"] if args.publish else []
     cmd += ["--no-push"] if args.no_push else []
+    cmd += ["--no-monitor"] if args.no_monitor else []
     cmd += ["--open-holdout", args.open_holdout] if args.open_holdout is not None else []
     cmd += ["--child", str(status)]
     if args.detach:
