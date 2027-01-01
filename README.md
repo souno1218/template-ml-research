@@ -7,12 +7,16 @@ AI への指示の入口は [AGENTS.md](AGENTS.md) (`CLAUDE.md` はこれを読�
 
 ## セットアップ
 
+最初に、名前を付け替えます (パッケージの名前、import、文書、この README の題をまとめて直します)。
+
+```bash
+uv run --no-project python scripts/rename_project.py my-project
+```
+
 ```bash
 uv sync
 uv run pre-commit install
 ```
-
-最初に `pyproject.toml` の `name`、`src/project_name/` の名前、この README の題を、プロジェクト名に合わせて直します。
 
 PyTorch を使わないなら、`pyproject.toml` の `default-groups` から `"torch"` を外し、次の 4 つを消して `uv sync` をやり直します
 (テストのファイルを消すので、この commit には人間が `Quality-Ack: PyTorch を使わない` の行を付けます)。
@@ -24,6 +28,7 @@ git rm src/project_name/utils.py src/project_name/torch_jobs.py configs/base/exa
 ## 研究の流れ
 
 1. 問いを `.okf/questions/` に書き、評価データを `bench/data/v1/` に (`bench/_template/` を写す)、物差し (ゴールと、今の指標) を `bench/ruler.toml` に置く。
+   最初の施策では、物差しの了承と施策の承認を 1 回でまとめて聞いてよい (Proposal の要約に、指標と許す幅を書く)。
 2. 施策を提案する: `uv run scripts/new_experiment.py --title "..." --slug ... --kind model --question Q1 --by <tool>/<model>`。
    Proposal (要約・仮説・予測・判断の目安・予算) を書いて PR を作り、人間が「承認」とコメントする。
 3. 実装して回す: `uv run scripts/sweep.py experiments/E0001-*/sweep.toml` (push 済みの commit からだけ動く)。

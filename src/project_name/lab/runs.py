@@ -12,11 +12,14 @@ import os
 import platform
 import socket
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-# meta.json に版を記録するライブラリ (入っていなければ飛ばす)。プロジェクト名を変えたら先頭も直す
+THREAD_VARIABLES = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
+
+# meta.json に版を記録するライブラリ (入っていなければ飛ばす)
 TRACKED_PACKAGES = ("project-name", "numpy", "torch")
 
 
@@ -49,6 +52,18 @@ def _device() -> str:
     if torch.cuda.is_available():
         return torch.cuda.get_device_name(0)
     return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
+def thread_env(parallel: int, env: Mapping[str, str], n_cpu: int | None) -> dict[str, str]:
+    """同時に回す計算が CPU を取り合わないように、1 本あたりのスレッド数を決める環境変数。
+
+    分けないと、どの計算も全部の CPU を使おうとして、何十倍も遅くなることがある。
+    すでに決めてあるものは変えない。
+    """
+    if parallel <= 1 or n_cpu is None:
+        return {}
+    share = str(max(1, n_cpu // parallel))
+    return {name: share for name in THREAD_VARIABLES if name not in env}
 
 
 def write_json(path: Path, data: dict[str, Any]) -> None:

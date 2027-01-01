@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import time
@@ -16,7 +17,7 @@ from pathlib import Path
 
 from project_name.lab import gitstate
 from project_name.lab.proposals import STEM_RE
-from project_name.lab.runs import find_runs
+from project_name.lab.runs import find_runs, thread_env
 
 
 def main() -> int:
@@ -72,6 +73,7 @@ def main() -> int:
     out_dir = root / args.runs_dir / "_sweep"
     out_dir.mkdir(parents=True, exist_ok=True)
     print(f"{exp_id}: {len(jobs)} 本を {parallel} 本ずつ回す (commit {st.short})")
+    env = {**os.environ, **thread_env(parallel, os.environ, os.cpu_count())}
     running: list[tuple[str, int, subprocess.Popen, Path]] = []
     failed = []
     while jobs or running:
@@ -95,7 +97,7 @@ def main() -> int:
             if args.open_holdout is not None:
                 cmd += ["--open-holdout", args.open_holdout]
             with open(out, "w") as fh:  # 子プロセスが複製を持つので、親側はすぐ閉じてよい
-                p = subprocess.Popen(cmd, cwd=root, stdout=fh, stderr=subprocess.STDOUT)
+                p = subprocess.Popen(cmd, cwd=root, stdout=fh, stderr=subprocess.STDOUT, env=env)
             running.append((v, s, p, out))
             print(f"開始: {v} seed {s}  (出力 {out.relative_to(root)})", flush=True)
         time.sleep(1)

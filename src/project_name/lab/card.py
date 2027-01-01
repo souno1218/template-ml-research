@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
+
+import numpy as np
 
 from project_name.lab.judge import Verdict, Yardstick, advise, classify, cost_ratios, weigh
 from project_name.lab.results import Result
@@ -21,12 +24,24 @@ from project_name.lab.stats import (
 
 CHOICES = "採用 / 仮採用 / 計算を足す / 不採用 / 保留"
 MIN_SEEDS, MIN_UNITS = 3, 30
+# seed による揺れが区間の標準誤差のこの割合より小さければ、seed を足しても区間は縮まない
+SMALL_SEED_SHARE = 0.3
+MANY_TIMES = 2  # この倍数以上の重さは、割合でなく倍で書く
 COST_LABELS = {
     "params": "パラメータ",
     "train_sec": "学習時間",
     "infer_sec": "推論時間",
     "peak_mem_mb": "最大メモリ",
 }
+
+
+@dataclass(frozen=True)
+class Level:
+    """二値分類の確率の水準: 正解の割合と、予測した確率の平均。"""
+
+    actual: float
+    base: float
+    cand: float
 
 
 @dataclass(frozen=True)
@@ -41,6 +56,7 @@ class Comparison:
     watch: dict[str, Difference]
     cost: dict[str, float]
     config_changes: list[str]
+    level: Level | None
     notes: list[str]
 
     @property
@@ -66,10 +82,12 @@ def compare(
         watch={m.name: paired_difference(m, base_samples, cand_samples) for m in yardstick.watch},
         cost=cost_ratios(_mean_cost([b for b, _ in pairs]), _mean_cost([c for _, c in pairs])),
         config_changes=config_changes(pairs[0][0].config, pairs[0][1].config),
+        level=_level([base_samples[s] for s in seeds], [cand_samples[s] for s in seeds]),
         notes=[
             *_exploration_notes(yardstick, pairs),
             *_direction_notes(difference.interval, yardstick.tolerance),
             *_reliability_notes(difference, base.keys() ^ cand.keys()),
+            *_unknown_notes(difference, yardstick.tolerance),
             *_split_notes(pairs),
             *_machine_notes(pairs),
         ],
@@ -134,7 +152,7 @@ def _render_comparison(c: Comparison) -> list[str]:
     is_higher_better = y.metric.better == "higher"
     direction = "大きいほど良い" if is_higher_better else "小さいほど良い"
     seeds = " / ".join(f"{v:+.4g}" for v in per_seed.values())
-    cost = "、".join(f"{COST_LABELS.get(k, k)} {r - 1:+.0%}" for k, r in c.cost.items())
+    cost = "、".join(f"{COST_LABELS.get(k, k)} {_format_ratio(r)}" for k, r in c.cost.items())
     rows = [
         ("判定", f"**{c.verdict}**"),
         ("主の指標", f"{y.metric.name} ({direction})、許す悪化の幅 {y.tolerance:g}"),
@@ -145,6 +163,7 @@ def _render_comparison(c: Comparison) -> list[str]:
             (f"参考: {name} の差", format_interval(d.interval, signed=True))
             for name, d in c.watch.items()
         ),
+        *_level_rows(c.level),
         ("重さ", f"{weigh(c.cost)}{f' ({cost})' if cost else ''}"),
         ("設定の違い", "<br>".join(f"`{x}`" for x in c.config_changes) or "なし"),
         ("おすすめの基本", advise(c.verdict, weigh(c.cost))),
@@ -159,6 +178,27 @@ def _render_comparison(c: Comparison) -> list[str]:
         *(f"| {k} | {v} |" for k, v in rows),
         *(["", "気をつけること:", "", *notes] if notes else []),
     ]
+
+
+def _format_ratio(ratio: float) -> str:
+    return f"約 {ratio:.3g} 倍" if ratio >= MANY_TIMES else f"{ratio - 1:+.0%}"
+
+
+def _level(base: Sequence[Samples], cand: Sequence[Samples]) -> Level | None:
+    """二値分類 (正解 y が 0 か 1、確率 prob が 1 件に 1 つ) でなければ None。"""
+    for s in (*base, *cand):
+        has_columns = {"y", "prob"} <= s.columns.keys()
+        if not has_columns or s["prob"].ndim != 1 or not np.isin(s["y"], (0, 1)).all():
+            return None
+    means = [float(np.mean([s["prob"].mean() for s in runs])) for runs in (base, cand)]
+    return Level(float(base[0]["y"].mean()), *means)
+
+
+def _level_rows(level: Level | None) -> list[tuple[str, str]]:
+    if level is None:
+        return []
+    shown = f"実際 {level.actual:.1%}、予測の平均は 基準線 {level.base:.1%} → 案 {level.cand:.1%}"
+    return [("確率の水準", shown)]
 
 
 def _samples(results: Mapping[int, Result]) -> dict[int, Samples]:
@@ -225,6 +265,21 @@ def _reliability_notes(difference: Difference, unpaired_seeds: set[int]) -> list
     if difference.interval.units < MIN_UNITS:
         out.append(f"独立な単位が {difference.interval.units} 個しかない。区間は狭すぎることがある")
     return out
+
+
+def _unknown_notes(difference: Difference, tolerance: float) -> list[str]:
+    """「まだ分からない」とき、seed を足して分かる見込みがあるか。"""
+    i, n_seeds = difference.interval, len(difference.per_seed)
+    if n_seeds < MIN_SEEDS or math.isnan(i.se):
+        return []
+    seed_se = float(np.std(list(difference.per_seed.values()), ddof=1)) / math.sqrt(n_seeds)
+    is_unknown = classify(i, tolerance) is Verdict.UNKNOWN
+    if not is_unknown or seed_se >= SMALL_SEED_SHARE * i.se:
+        return []
+    return [
+        "seed を足しても区間はほとんど縮まない。"
+        f"評価のサンプルかまとまり (今 {i.units:,} 個) を増やすか、保留にする"
+    ]
 
 
 def _split_notes(pairs: Sequence[tuple[Result, Result]]) -> list[str]:

@@ -3,7 +3,9 @@
 import threading
 from pathlib import Path
 
-from project_name.lab.runs import find_runs, write_json
+import pytest
+
+from project_name.lab.runs import THREAD_VARIABLES, find_runs, thread_env, write_json
 
 
 def test_other_runs_never_see_a_half_written_record(tmp_path: Path) -> None:
@@ -31,3 +33,14 @@ def test_other_runs_never_see_a_half_written_record(tmp_path: Path) -> None:
     finally:
         done.set()
         writer.join()
+
+
+@pytest.mark.parametrize(("parallel", "n_cpu", "share"), [(2, 8, "4"), (3, 8, "2"), (9, 4, "1")])
+def test_parallel_runs_share_the_cpus(parallel: int, n_cpu: int, share: str) -> None:
+    assert thread_env(parallel, {}, n_cpu) == dict.fromkeys(THREAD_VARIABLES, share)
+
+
+def test_thread_count_is_left_alone_when_alone_unknown_or_chosen() -> None:
+    assert thread_env(1, {}, 8) == {}
+    assert thread_env(2, {}, None) == {}
+    assert "OMP_NUM_THREADS" not in thread_env(2, {"OMP_NUM_THREADS": "1"}, 8)

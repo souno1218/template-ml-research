@@ -5,6 +5,7 @@
   uv run scripts/compare.py E0001
   uv run scripts/compare.py E0001 --plan           # この件数でどこまで見分けられるか
   uv run scripts/compare.py E0001 --metric auc     # 別の指標で見る (「探索」と書かれる)
+  uv run scripts/compare.py E0001 --base a         # 別の案を基準にして見る (card-base-a.md)
 """
 
 from __future__ import annotations
@@ -86,6 +87,10 @@ def main() -> int:
     suffix = "-holdout" if args.open_holdout else ""
     if args.metric or args.tolerance is not None:
         suffix += f"-{metric}-explore"
+    if base != baseline_variant(proposal) and not args.open_holdout:  # 封印した分割では必ず指定する
+        suffix += f"-base-{base}"
+    if args.variants:
+        suffix += "-selected"
     path = results_dir / f"card{suffix}.md"
     path.write_text(card)
     print(card)

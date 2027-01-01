@@ -250,8 +250,12 @@ def test_compare_writes_card_from_sweep(tmp_path: Path) -> None:
 
     assert "見分けられる差" in script(root, "compare.py", "E0001", "--plan").stdout
     assert script(root, "compare.py", "E0001", "--tolerance", "0.5").returncode == 0
+    assert script(root, "compare.py", "E0001", "--base", "long").returncode == 0
+    assert script(root, "compare.py", "E0001", "--variants", "long").returncode == 0
     assert (results / "card.md").read_text() == card  # 別の見方では上書きしない
     assert "探索" in (results / "card-logloss-explore.md").read_text()
+    assert "## baseline" in (results / "card-base-long.md").read_text()
+    assert "## long" in (results / "card-selected.md").read_text()
 
     r = script(root, "rescore.py", "--metric", "logloss", "--tolerance", "0")
     assert r.returncode == 0, r.stderr
