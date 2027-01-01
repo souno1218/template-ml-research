@@ -20,17 +20,37 @@ class ProgressWriter:
         self.path = None if run_dir is None else Path(run_dir) / "progress.json"
         self.interval = interval
         self.last = 0.0
+        self.phase: str | None = None
+        self.begun = (0.0, 0)  # 今の段階を始めた時刻と、そのときの step
 
     def update(self, force: bool = False, **fields) -> None:
-        """前回から interval 秒たっていれば (または force)、fields に時刻を足して書く。"""
+        """前回から interval 秒たっていれば (または force)、fields に時刻を足して書く。
+
+        fields に step と total があれば、速さ it_per_s (回/秒) と残り eta_minutes (分) も書く。
+        """
         now = time.time()
+        if fields.get("phase", "") != self.phase:
+            self.phase, self.begun = fields.get("phase", ""), (now, fields.get("step", 0))
         if self.path is None or (not force and now - self.last < self.interval):
             return
         self.last = now
-        data = {**fields, "updated_unix": now, "updated": time.strftime("%Y-%m-%d %H:%M:%S")}
+        data = {
+            **fields,
+            **self._speed(now, fields),
+            "updated_unix": now,
+            "updated": time.strftime("%Y-%m-%d %H:%M:%S"),
+        }
         tmp = self.path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False))
         os.replace(tmp, self.path)  # 書きかけを読まれないように、置き換えで書く
+
+    def _speed(self, now: float, fields: dict) -> dict[str, float]:
+        begun, first = self.begun
+        done = fields.get("step", 0) - first
+        if done <= 0 or now <= begun or "total" not in fields:
+            return {}
+        rate = done / (now - begun)
+        return {"it_per_s": rate, "eta_minutes": (fields["total"] - fields["step"]) / rate / 60}
 
 
 def read_progress(run_dir: Path) -> dict | None:

@@ -14,6 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from data_repo import CLEAN, COLUMNS, make_data
 from project_name.lab.data import STORES_ENV
 
@@ -161,6 +163,28 @@ def test_launch_runs_collects_and_pushes(tmp_path: Path) -> None:
     assert r.returncode == 0, r.stdout + r.stderr
     pushed = git(root, "ls-tree", "-r", "--name-only", "origin/main")
     assert "experiments/E0001-lr/results/summary.md" in pushed
+
+
+@pytest.mark.skipif(
+    not (ROOT / "tools" / "monitor").is_dir(), reason="変異テストの複製には tools/ がない"
+)
+def test_broken_monitor_does_not_change_the_results(tmp_path: Path) -> None:
+    """届かない宛先と、画面を作れないリポジトリでも、計算は同じ結果になる。"""
+    config = tmp_path / "monitor.toml"
+    config.write_text('url = "http://127.0.0.1:9"\n')
+    results = []
+    for name, env in (("with", {**os.environ, "ML_RESEARCH_MONITOR": str(config)}), ("no", None)):
+        (tmp_path / name).mkdir()
+        root = make_pushed_repo_with_sweep(tmp_path / name)
+        short = git(root, "rev-parse", "--short", "HEAD")
+        r = script(root, "launch.py", "E0001", "--commit", short, "--foreground", env=env)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert ("途中経過を画面へ送る" in r.stdout) is (env is not None)
+        seed = root / "experiments" / "E0001-lr" / "results" / "baseline" / "s0"
+        results.append([(seed / n).read_text() for n in ("per_sample.jsonl", "curve.jsonl")])
+        for status in (root / "runs" / "_launch").glob("*.json"):
+            status.unlink()  # 送り直しを待たずに、送信を終わらせる
+    assert results[0] == results[1]
 
 
 def _fake_bin(tmp_path: Path, script_text: str | None) -> dict[str, str]:

@@ -23,7 +23,7 @@
 | `log.txt` | 標準出力と標準エラー |
 | `metrics.json` | 学習の数字と、重さ `cost` (ジョブが書く) |
 | `per_sample.jsonl` / `.npz` | 1 件ごとの正解とモデルの出力 (評価をするジョブが書く。`evaluation.md` 2 節) |
-| `progress.json` | 進み具合 (ジョブが一定の間隔で書く。`scripts/progress.py` が読む) |
+| `progress.json`、`curve.jsonl` | 進み具合と学習曲線 (ジョブが `ProgressWriter` と `log_metrics` で、一定の間隔で書く) |
 
 run_id は `<日付時刻>-<施策ID>-<案>-s<seed>` (例: `20261116-213000-E0001-baseline-s0`)。
 `runs/` は git の管理外。施策の結果は `scripts/collect.py Exxxx` で `experiments/Exxxx-*/results/` に写して commit する。
@@ -41,7 +41,7 @@ run_id は `<日付時刻>-<施策ID>-<案>-s<seed>` (例: `20261116-213000-E000
 
 - 同じ施策の中で比べる数字は、同じ種類のマシンで出したものに限る。
 - 長い計算 (目安 1 時間以上) を始めたら、`.okf/status.md` の「実行中の計算」に、マシン・コマンド・開始時刻・終わる見込みを書く。
-- 進み具合は `uv run scripts/progress.py [施策 ID] [--watch 60]` で見る。5 分以上更新がない run は「止まっている?」と出る。
+- 進み具合は `uv run scripts/progress.py [施策 ID] [--watch 60]` か、途中経過の画面 (`.okf/architecture/monitor.md`) で見る。途中の値で採否を決めない。止め方は、登録したときに `launch.py` が表示する。
 - 同じマシンで同時に回す本数は `sweep.toml` の `parallel` で決める。メモリの小さいマシン (Mac など) では 1 本ずつ回す。
 
 ### 人間に渡すコマンドの形
@@ -57,7 +57,6 @@ cd ~/<repo> && git fetch -q origin && git switch -q exp/E0001-larger-lr && git p
 
 - `scripts/launch.py` は commit を照合し、pueue のタスクとして登録して、すぐに戻る。
   タスクは `sweep.py` → `collect.py` → `compare.py` → (`--publish` を付けたら) `publish.py` → 結果の commit と push を順に行う。失敗したらそこで止まり、push しない。
-- 様子の見方と止め方は、登録したときに `launch.py` が表示する。
 - 同じ 1 行をもう一度貼ると、終わっていない (案, seed) だけを続きから回す。
 - マシンがスリープすると止まるので、長い計算の間はスリープしない設定にする。
 - pueue がなければ、`launch.py` が入れ方を表示する。入れられないマシンでは、末尾に `--detach` を付けると、端末から切り離したプロセスで回す (ログは `runs/_launch/*.log`)。

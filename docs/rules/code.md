@@ -7,10 +7,11 @@ src/project_name/
   registry.py   差し込み口 (名前 → 実装)
   jobs.py       ジョブ (scripts/run.py が設定の [run] job で選ぶ)。example は仕組みの確認用 (表のデータ、numpy だけ)
   torch_jobs.py PyTorch を使うジョブ。example_torch は仕組みの確認用
+  watch.py      途中経過の画面に出す、この問題だけの画面と警告。部品は lab/panels.py
   eval/         指標 (metrics.py)。施策のコードから分けて置く
   lab/          研究の道具 (Proposal の検査と索引、実行の記録、git の確認、評価データの照合と分割の検査、比較)。PyTorch は使わない
   utils.py      PyTorch のデバイス選択と seed 固定
-scripts/        実行の入口 (run、sweep、launch、collect、compare、rescore、publish、fetch、new_experiment、renumber、index、progress、check_data)
+scripts/        実行の入口 (run、sweep、launch、collect、compare、rescore、publish、fetch、new_experiment、renumber、index、progress、panels、check_data)
 scripts/hooks/  Claude Code の hooks (.claude/settings.json から呼ぶ)
 configs/        基準線などの共通の設定
 bench/          評価データ (版ごと。_template は雛形) と物差し (ruler.toml)
@@ -37,7 +38,7 @@ class MLP(nn.Module): ...
 ## ジョブ
 
 `job(cfg: dict, run_dir: Path, seed: int) -> None`。`metrics.json` を必ず書く。評価をするジョブは `lab.samples.write_samples` で 1 件ごとの記録も書く。
-長いジョブは `lab.progress.ProgressWriter` で進み具合を書く。
+長いジョブは `lab.progress.ProgressWriter` で進み具合を、`lab.curves.log_metrics` で学習曲線を書く。
 
 ## 検査
 
